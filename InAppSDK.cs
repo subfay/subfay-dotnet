@@ -183,7 +183,7 @@ public class InAppSDK
         }
 
         var baseURL = _configuration.Options.BaseURL ?? _configuration.Environment.GetBaseURL();
-        var url = $"{baseURL}/v1/entitlements/{Uri.EscapeDataString(customer.ExternalId)}";
+        var url = $"{baseURL}/entitlements/{Uri.EscapeDataString(customer.ExternalId)}";
 
         Log("Fetching entitlements from server", LogLevel.Debug);
 
