@@ -15,8 +15,8 @@
     <Company>InApp Platform</Company>
     <Product>InApp Platform SDK</Product>
     <Description>.NET MAUI SDK for InApp Platform entitlement management</Description>
-    <PackageProjectUrl>https://github.com/yourusername/inappplatform-dotnet-sdk</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/yourusername/inappplatform-dotnet-sdk</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/subfay/subfay-dotnet</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>maui;in-app-purchase;subscriptions;entitlements;iap</PackageTags>
