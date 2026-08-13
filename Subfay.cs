@@ -6,16 +6,16 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-namespace InAppPlatform.Sdk;
+namespace Subfay;
 
 /// <summary>
-/// InApp Platform .NET MAUI SDK
+/// Subfay .NET MAUI SDK
 /// Provides seamless entitlement management for cross-platform .NET apps
 /// </summary>
-public class InAppSDK
+public class Subfay
 {
-    private static readonly Lazy<InAppSDK> _instance = new(() => new InAppSDK());
-    public static InAppSDK Instance => _instance.Value;
+    private static readonly Lazy<Subfay> _instance = new(() => new Subfay());
+    public static Subfay Instance => _instance.Value;
 
     private Configuration? _configuration;
     private HttpClient? _httpClient;
@@ -32,7 +32,7 @@ public class InAppSDK
     /// </summary>
     public event EventHandler<EntitlementsChangedEventArgs>? EntitlementsChanged;
 
-    private InAppSDK()
+    private Subfay()
     {
         Entitlements = new ReadOnlyObservableCollection<string>(_entitlements);
     }
@@ -54,7 +54,7 @@ public class InAppSDK
             Timeout = TimeSpan.FromMilliseconds(options.Timeout)
         };
         _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-        _httpClient.DefaultRequestHeaders.Add("User-Agent", "InAppSDK/MAUI/1.0.0");
+        _httpClient.DefaultRequestHeaders.Add("User-Agent", "Subfay/MAUI/1.0.0");
 
         Log("SDK configured for " + environment, LogLevel.Info);
 
@@ -114,9 +114,9 @@ public class InAppSDK
         var customer = await GetCurrentCustomerAsync();
         if (customer == null)
         {
-            throw new InAppException(
+            throw new SubfayException(
                 "No customer identified. Call IdentifyAsync() first.",
-                InAppExceptionType.AuthenticationError
+                SubfayExceptionType.AuthenticationError
             );
         }
 
@@ -151,9 +151,9 @@ public class InAppSDK
         var customer = await GetCurrentCustomerAsync();
         if (customer == null)
         {
-            throw new InAppException(
+            throw new SubfayException(
                 "No customer identified",
-                InAppExceptionType.AuthenticationError
+                SubfayExceptionType.AuthenticationError
             );
         }
 
@@ -165,9 +165,9 @@ public class InAppSDK
     {
         if (_configuration == null)
         {
-            throw new InAppException(
+            throw new SubfayException(
                 "SDK not configured. Call ConfigureAsync() first.",
-                InAppExceptionType.InvalidConfiguration
+                SubfayExceptionType.InvalidConfiguration
             );
         }
     }
@@ -176,9 +176,9 @@ public class InAppSDK
     {
         if (_httpClient == null || _configuration == null)
         {
-            throw new InAppException(
+            throw new SubfayException(
                 "SDK not properly configured",
-                InAppExceptionType.InvalidConfiguration
+                SubfayExceptionType.InvalidConfiguration
             );
         }
 
@@ -194,9 +194,9 @@ public class InAppSDK
             if (!response.IsSuccessStatusCode)
             {
                 var errorBody = await response.Content.ReadAsStringAsync();
-                throw new InAppException(
+                throw new SubfayException(
                     $"Server error: {errorBody}",
-                    InAppExceptionType.ServerError,
+                    SubfayExceptionType.ServerError,
                     (int)response.StatusCode
                 );
             }
@@ -225,7 +225,7 @@ public class InAppSDK
         }
         catch (HttpRequestException ex)
         {
-            throw new InAppException($"Network error: {ex.Message}", InAppExceptionType.NetworkError);
+            throw new SubfayException($"Network error: {ex.Message}", SubfayExceptionType.NetworkError);
         }
     }
 
@@ -233,13 +233,13 @@ public class InAppSDK
     private async Task SaveCustomerAsync(Customer customer)
     {
         var json = JsonSerializer.Serialize(customer);
-        Preferences.Set("inapp_customer", json);
+        Preferences.Set("subfay_customer", json);
         await Task.CompletedTask;
     }
 
     private async Task<Customer?> LoadCustomerAsync()
     {
-        var json = Preferences.Get("inapp_customer", null);
+        var json = Preferences.Get("subfay_customer", null);
         if (string.IsNullOrEmpty(json)) return null;
         return await Task.FromResult(JsonSerializer.Deserialize<Customer>(json));
     }
@@ -247,21 +247,21 @@ public class InAppSDK
     private async Task SaveEntitlementsAsync(IEnumerable<string> entitlements)
     {
         var json = JsonSerializer.Serialize(entitlements);
-        Preferences.Set("inapp_entitlements", json);
-        Preferences.Set("inapp_last_sync", DateTime.UtcNow.Ticks);
+        Preferences.Set("subfay_entitlements", json);
+        Preferences.Set("subfay_last_sync", DateTime.UtcNow.Ticks);
         await Task.CompletedTask;
     }
 
     private async Task<IEnumerable<string>?> LoadEntitlementsAsync()
     {
-        var json = Preferences.Get("inapp_entitlements", null);
+        var json = Preferences.Get("subfay_entitlements", null);
         if (string.IsNullOrEmpty(json)) return null;
         return await Task.FromResult(JsonSerializer.Deserialize<List<string>>(json));
     }
 
     private async Task<bool> IsCacheExpiredAsync()
     {
-        var lastSyncTicks = Preferences.Get("inapp_last_sync", 0L);
+        var lastSyncTicks = Preferences.Get("subfay_last_sync", 0L);
         if (lastSyncTicks == 0) return true;
 
         var lastSync = new DateTime(lastSyncTicks);
@@ -271,9 +271,9 @@ public class InAppSDK
 
     private async Task ClearAllAsync()
     {
-        Preferences.Remove("inapp_customer");
-        Preferences.Remove("inapp_entitlements");
-        Preferences.Remove("inapp_last_sync");
+        Preferences.Remove("subfay_customer");
+        Preferences.Remove("subfay_entitlements");
+        Preferences.Remove("subfay_last_sync");
         await Task.CompletedTask;
     }
 
@@ -292,7 +292,7 @@ public class InAppSDK
             _ => ""
         };
 
-        System.Diagnostics.Debug.WriteLine($"{prefix} [InAppSDK] {message}");
+        System.Diagnostics.Debug.WriteLine($"{prefix} [Subfay] {message}");
     }
 }
 
@@ -327,8 +327,8 @@ public static class EnvironmentExtensions
     public static string GetBaseURL(this Environment environment) =>
         environment switch
         {
-            Environment.Production => "https://api.inappplatform.com",
-            Environment.Sandbox => "https://sandbox-api.inappplatform.com",
+            Environment.Production => "https://api.subfay.com",
+            Environment.Sandbox => "https://sandbox-api.subfay.com",
             _ => throw new ArgumentOutOfRangeException(nameof(environment))
         };
 }
@@ -344,12 +344,12 @@ public enum LogLevel
 }
 
 // Exception
-public class InAppException : Exception
+public class SubfayException : Exception
 {
-    public InAppExceptionType Type { get; }
+    public SubfayExceptionType Type { get; }
     public int? StatusCode { get; }
 
-    public InAppException(string message, InAppExceptionType type, int? statusCode = null)
+    public SubfayException(string message, SubfayExceptionType type, int? statusCode = null)
         : base(message)
     {
         Type = type;
@@ -357,7 +357,7 @@ public class InAppException : Exception
     }
 }
 
-public enum InAppExceptionType
+public enum SubfayExceptionType
 {
     NetworkError,
     AuthenticationError,

@@ -3,13 +3,13 @@
 .NET MAUI SDK for [Subfay](https://subfay.com) — entitlements, customers and
 consumable balances for cross-platform .NET apps.
 
-> Status: early. Published to NuGet as `InAppPlatform.Sdk`. Package/namespace
+> Status: early. Published to NuGet as `Subfay`. Package/namespace
 > rebranding to Subfay is tracked separately.
 
 ## Install
 
 ```bash
-dotnet add package InAppPlatform.Sdk
+dotnet add package Subfay
 ```
 
 ## Usage

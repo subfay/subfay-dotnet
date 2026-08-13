@@ -9,12 +9,12 @@
     <Nullable>enable</Nullable>
 
     <!-- Package Info -->
-    <PackageId>InAppPlatform.Sdk</PackageId>
+    <PackageId>Subfay</PackageId>
     <Version>1.0.0</Version>
-    <Authors>InApp Platform Team</Authors>
-    <Company>InApp Platform</Company>
-    <Product>InApp Platform SDK</Product>
-    <Description>.NET MAUI SDK for InApp Platform entitlement management</Description>
+    <Authors>Subfay</Authors>
+    <Company>Subfay</Company>
+    <Product>Subfay SDK</Product>
+    <Description>.NET MAUI SDK for Subfay entitlement management</Description>
     <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/subfay/subfay-dotnet</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
