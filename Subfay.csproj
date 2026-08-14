@@ -1,12 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net9.0;net9.0-android;net9.0-ios;net9.0-maccatalyst</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net9.0-windows10.0.19041.0</TargetFrameworks>
-    <UseMaui>true</UseMaui>
-    <SingleProject>true</SingleProject>
+    <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
 
     <!-- Package Info -->
     <PackageId>Subfay</PackageId>
@@ -14,17 +12,14 @@
     <Authors>Subfay</Authors>
     <Company>Subfay</Company>
     <Product>Subfay SDK</Product>
-    <Description>.NET MAUI SDK for Subfay entitlement management</Description>
+    <Description>.NET SDK for Subfay — subscriptions, in-app purchase entitlements and customer identity. Works in MAUI, ASP.NET, console and any .NET 8+ app.</Description>
     <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/subfay/subfay-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>maui;in-app-purchase;subscriptions;entitlements;iap</PackageTags>
+    <PackageTags>subfay;in-app-purchase;subscriptions;entitlements;iap</PackageTags>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="9.0.0" />
-  </ItemGroup>
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />

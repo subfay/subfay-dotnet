@@ -389,3 +389,71 @@ internal class EntitlementsData
     public string? CustomerId { get; set; }
     public List<string> Entitlements { get; set; } = new();
 }
+
+/// <summary>
+/// Minimal cross-platform key/value store for the SDK's local cache, persisted
+/// as JSON under the user's local application data. Replaces MAUI Preferences so
+/// the SDK stays a plain .NET library usable outside MAUI.
+/// </summary>
+internal static class Preferences
+{
+    private static readonly object Gate = new();
+    private static readonly string FilePath = Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+        "Subfay", "prefs.json");
+    private static Dictionary<string, string>? _cache;
+
+    private static Dictionary<string, string> Load()
+    {
+        if (_cache != null) return _cache;
+        try
+        {
+            _cache = File.Exists(FilePath)
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)) ?? new()
+                : new();
+        }
+        catch
+        {
+            _cache = new();
+        }
+        return _cache;
+    }
+
+    private static void Persist()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(_cache));
+        }
+        catch
+        {
+            // Cache persistence is best-effort; failing to write must not break the app.
+        }
+    }
+
+    public static void Set(string key, string value)
+    {
+        lock (Gate) { Load()[key] = value; Persist(); }
+    }
+
+    public static void Set(string key, long value)
+    {
+        lock (Gate) { Load()[key] = value.ToString(); Persist(); }
+    }
+
+    public static string? Get(string key, string? defaultValue)
+    {
+        lock (Gate) { return Load().TryGetValue(key, out var v) ? v : defaultValue; }
+    }
+
+    public static long Get(string key, long defaultValue)
+    {
+        lock (Gate) { return Load().TryGetValue(key, out var v) && long.TryParse(v, out var l) ? l : defaultValue; }
+    }
+
+    public static void Remove(string key)
+    {
+        lock (Gate) { if (Load().Remove(key)) Persist(); }
+    }
+}

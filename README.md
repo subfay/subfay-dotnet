@@ -1,10 +1,8 @@
-# Subfay .NET / MAUI SDK
+# Subfay .NET SDK
 
-.NET MAUI SDK for [Subfay](https://subfay.com) — entitlements, customers and
-consumable balances for cross-platform .NET apps.
-
-> Status: early. Published to NuGet as `Subfay`. Package/namespace
-> rebranding to Subfay is tracked separately.
+.NET SDK for [Subfay](https://subfay.com) — subscriptions, in-app purchase
+entitlements and customer identity. A plain `net8.0` library, so it works in
+MAUI, ASP.NET, console apps and any .NET 8+ project.
 
 ## Install
 
@@ -15,14 +13,16 @@ dotnet add package Subfay
 ## Usage
 
 ```csharp
+using Subfay;
+
 // Configure once at startup with your publishable key
-await Subfay.ConfigureAsync("pk_live_xxx", environment: "production");
+await Subfay.Instance.ConfigureAsync("pk_live_xxxxx", Environment.Production);
 
 // Identify the signed-in user
-await Subfay.IdentifyAsync("user_123");
+await Subfay.Instance.IdentifyAsync("user_123");
 
 // Gate a feature on an entitlement
-if (await Subfay.HasEntitlementAsync("premium"))
+if (await Subfay.Instance.HasEntitlementAsync("premium"))
 {
     // unlock premium
 }
@@ -30,7 +30,8 @@ if (await Subfay.HasEntitlementAsync("premium"))
 
 Purchases are run by your store integration and validated server-side via
 `POST /iap/validate` with your secret key; Subfay then reports the resulting
-entitlement through this SDK.
+entitlement through this SDK. Cached state is persisted under the user's local
+application data.
 
 ## Links
 
