@@ -1,0 +1,53 @@
+name: MAUI sample
+
+# Builds samples/SubfaySample.Maui for Android (Linux) and iOS Simulator (macOS)
+# so changes that break compilation show up on the PR. This is a build check
+# only: it does not run the app or make purchases.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+      - uses: actions/setup-dotnet@v4
+        id: dotnet
+        with:
+          dotnet-version: '10.0.x'
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.dotnet.outputs.dotnet-version }} --force
+      - run: dotnet --version
+      - run: dotnet workload install maui-android
+      - name: Build MAUI sample for Android
+        run: dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj -f net10.0-android -c Debug -p:SamplePlatform=net10.0-android
+
+  build-ios:
+    # .NET 10 MAUI for iOS needs Xcode 26, which the macos-26 image has.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode on the runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - uses: actions/setup-dotnet@v4
+        id: dotnet
+        with:
+          dotnet-version: '10.0.x'
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.dotnet.outputs.dotnet-version }} --force
+      - run: dotnet --version
+      - run: dotnet workload install maui-ios
+      - name: Build MAUI sample for iOS Simulator
+        run: >
+          dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj
+          -f net10.0-ios -c Debug -p:SamplePlatform=net10.0-ios -p:RuntimeIdentifier=iossimulator-arm64

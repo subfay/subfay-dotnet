@@ -172,6 +172,11 @@ Granting credits needs the secret key and belongs on your server.
 default writes a file under LocalApplicationData) and, for UI apps,
 `ConfigOptions.MainThreadDispatcher`.
 
+## Samples
+
+[`samples/`](samples/README.md) has a .NET MAUI app that runs each flow (configure, identify,
+entitlements, paywall, purchase, restore, balances) on its own screen, with a log of every call.
+
 ## License
 
 MIT
