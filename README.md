@@ -7,16 +7,18 @@ as the React Native SDK.
 
 | Package | What it is |
 | --- | --- |
-| `Subfay` | The SDK. Plain .NET 8, no UI. |
-| `Subfay.Maui` | MAUI add-ons: `SubfayPaywallView`, SecureStorage session, UI-thread events. |
+| `Subfay` | The SDK. Plain .NET 8, no UI, no store code. |
+| `Subfay.Maui` | For MAUI (.NET 10+, iOS 15+, Android 6+): App Store and Google Play purchases, `SubfayPaywallView`, SecureStorage session, UI-thread events. |
 
 ```bash
 dotnet add package Subfay.Maui   # pulls in Subfay
 ```
 
-The SDK does not run the store transaction itself. Your app buys with StoreKit /
-Play Billing (any library), then hands the result to Subfay, which checks it with
-Apple or Google on the server and grants what the product maps to.
+`Subfay.Maui` runs the whole purchase: it opens the App Store (StoreKit 2) or
+Google Play (Play Billing 9) sheet, sends the result to Subfay, which checks it
+with Apple or Google on the server, and only then finishes or acknowledges the
+transaction. The app never decides who has access; the server does. Your code
+is the key, `IdentifyAsync` and one `PurchaseAsync` call.
 
 ## Setup
 
@@ -71,47 +73,70 @@ user keeps what they paid for. A rejected key does throw.
 
 ## Purchases
 
-Put `sdk.AccountToken` into the purchase so Apple's and Google's own server
-notifications (renewals, refunds, cancellations) reach the same customer:
-`appAccountToken` on iOS, `obfuscatedAccountId` on Android.
-
-Validate as soon as the store reports success, before you finish (iOS) or
-acknowledge (Android) the transaction:
-
 ```csharp
-// iOS: the StoreKit transaction id
-var result = await sdk.ValidateApplePurchaseAsync(transaction.Id);
+var offering = await SubfayClient.Instance.GetCurrentOfferingAsync();
+var plan = offering!.Plans[0]; // or the plan the user picked
 
-// Android: the three values from the Play Billing purchase
-var result = await sdk.ValidateGooglePurchaseAsync(
-    packageName: AppInfo.PackageName,
-    productId: purchase.ProductId,
-    purchaseToken: purchase.PurchaseToken);
+var outcome = await SubfayStore.Instance.PurchaseAsync(plan);
 
-if (result.IsValid) { /* entitlements are already refreshed */ }
-else { Show(result.ErrorMessage); }
+switch (outcome.Status)
+{
+    case PurchaseStatus.Purchased:    /* Subfay granted it; entitlements are refreshed */ break;
+    case PurchaseStatus.Cancelled:    /* user closed the sheet */ break;
+    case PurchaseStatus.Pending:      /* Ask to Buy or a delayed payment; arrives via PurchaseUpdated */ break;
+    case PurchaseStatus.NotConfirmed: /* paid, but Subfay could not confirm yet; retried automatically */ break;
+    case PurchaseStatus.Failed:       /* store error; nothing charged */ break;
+}
 ```
 
-A receipt the store rejects comes back as `IsValid == false`; exceptions are for
-transport or setup problems (`SubfayException.Type` says which).
+What `PurchaseAsync` does for you:
+
+- Picks the plan's product that this store knows (a plan can list an App Store and a Google Play id).
+- Puts the Subfay customer id into the purchase (`appAccountToken` / `obfuscatedAccountId`), so Apple's and Google's own notifications (renewals, refunds) reach the same customer.
+- Sends the transaction to Subfay before anything else. Finishes (iOS), acknowledges or consumes (Android) only after Subfay accepted it.
+- If the app is offline or closes mid-purchase, the transaction stays open and is settled on the next launch or `IdentifyAsync`. Renewals and Ask to Buy approvals are settled the same way and reported through `SubfayStore.Instance.PurchaseUpdated`.
+- A second tap while the sheet is open does not start a second purchase.
+
+`IdentifyAsync` must come first; buying without it throws `SubfayException` with
+`NotIdentified`, so a purchase never lands on an unknown customer. Prices for
+your own UI: `SubfayStore.Instance.GetProductAsync(plan)` returns the localized
+`DisplayPrice`.
+
+Consumable products (plan product type `Consumable`) are consumed on Google Play
+after Subfay accepts them, so they can be bought again.
 
 ### Restore
 
-Collect what the store returns for this account (StoreKit's current
-entitlements, Play Billing's `queryPurchases`) and send it in one call:
+```csharp
+var restore = await SubfayStore.Instance.RestorePurchasesAsync();
+// restore.ValidCount, restore.Entitlements, restore.Items (per-purchase verdicts)
+```
+
+It asks the store what this Apple ID or Google account owns (on iOS this can
+show the App Store sign-in) and has Subfay validate all of it.
+
+### Bringing your own store code
+
+If you already buy with another library, skip `SubfayStore` and send the result
+yourself, before you finish or acknowledge:
 
 ```csharp
-var receipts = storePurchases.Select(p => PurchaseReceipt.Apple(p.TransactionId));
-var restore = await sdk.RestorePurchasesAsync(receipts);
-// restore.ValidCount, restore.Entitlements, restore.Items (per-receipt verdicts)
+await sdk.ValidateApplePurchaseAsync(transaction.Id);
+await sdk.ValidateGooglePurchaseAsync(AppInfo.PackageName, purchase.ProductId, purchase.PurchaseToken);
+await sdk.RestorePurchasesAsync(receipts);
 ```
+
+Put `sdk.AccountToken` into those purchases yourself. A receipt the store
+rejects comes back as `IsValid == false`; exceptions are for transport or setup
+problems (`SubfayException.Type` says which).
 
 ### Moving from RevenueCat or StoreKit 1
 
 StoreKit 2 (iOS 15+) also sees purchases that were made with the original
 StoreKit API, with the same transaction ids. So users who bought through
 RevenueCat or StoreKit 1 keep their subscriptions: on first launch with Subfay,
-run a restore and their purchases are validated and linked to their customer.
+call `SubfayStore.Instance.RestorePurchasesAsync()` and their purchases are
+validated and linked to their customer.
 
 In App Store Connect, set **App Store Server Notifications** to **Version 2** and
 point both the production and sandbox URLs at your Subfay endpoint, so renewals
@@ -120,29 +145,28 @@ and refunds keep arriving after the switch.
 ## Paywall
 
 `SubfayPaywallView` draws the paywall you designed in the Subfay dashboard
-(single, comparison or features template) from the current offering. It shows
-upgrade/downgrade labels for the user's current plan. It does not take payment:
-your handler buys the chosen plan.
+(single, comparison or features template) from the current offering, with the
+prices the store shows on this device and upgrade/downgrade labels for the
+user's current plan. Its buy button and restore link go through `SubfayStore`.
 
 ```csharp
 var paywall = new SubfayPaywallView
 {
-    PurchaseHandler = async plan =>
-    {
-        var receipt = await MyStore.BuyAsync(plan.StoreProductId!, sdk.AccountToken);
-        await sdk.ValidatePurchaseAsync(receipt);
-    },
-    RestoreHandler = () => MyStore.RestoreAsync(),
     FallbackContent = new MyOwnPaywall(), // when no offering or design is set
 };
+paywall.PurchaseCompleted += async (_, outcome) =>
+{
+    if (outcome.IsSuccess) await Navigation.PopModalAsync();
+};
+paywall.HandlerFailed += (_, e) => Log(e); // e.g. IdentifyAsync was not called
 paywall.Closed += async (_, _) => await Navigation.PopModalAsync();
 await Navigation.PushModalAsync(new ContentPage { Content = paywall });
 ```
 
-Plans carry the store product id but no price; read the localized price from the
-store if you show it. For your own UI, `GetPaywallAsync()` returns the same
-selection and label logic as a `PaywallState`, and `GetCurrentOfferingAsync()`
-returns the raw offering (null when none is marked current).
+Set `PurchaseHandler` / `RestoreHandler` only if you run the store yourself. For
+your own UI, `GetPaywallAsync()` returns the same selection and label logic as a
+`PaywallState`, and `GetCurrentOfferingAsync()` returns the raw offering (null
+when none is marked current).
 
 ## Consumable balances
 
@@ -168,9 +192,16 @@ Granting credits needs the secret key and belongs on your server.
 
 ## Without MAUI
 
-`Subfay` alone works in any .NET 8 app. Pass `ConfigOptions.Storage` (the
+`Subfay` alone works in any .NET 8 app (no store code; validate receipts yourself). Pass `ConfigOptions.Storage` (the
 default writes a file under LocalApplicationData) and, for UI apps,
 `ConfigOptions.MainThreadDispatcher`.
+
+## Building from source
+
+`dotnet build` builds the plain `net10.0` parts and runs anywhere. The store code
+needs the .NET workloads: `-p:SubfayPlatforms=true` adds `net10.0-android`, and
+on a Mac with Xcode also `net10.0-ios`, which first builds the StoreKit 2 bridge
+(`native/ios/build.sh`, Swift).
 
 ## License
 

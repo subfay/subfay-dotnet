@@ -260,3 +260,11 @@ public class EntitlementsChangedEventArgs : EventArgs
         Entitlements = entitlements;
     }
 }
+
+/// <summary>The customer after identify, session restore or logout (null).</summary>
+public class CustomerChangedEventArgs : EventArgs
+{
+    public CustomerChangedEventArgs(Customer? customer) => Customer = customer;
+
+    public Customer? Customer { get; }
+}

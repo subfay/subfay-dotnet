@@ -4,3 +4,4 @@ obj/
 *.user
 .DS_Store
 artifacts/
+native/ios/build/
