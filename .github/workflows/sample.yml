@@ -18,23 +18,35 @@ jobs:
           distribution: microsoft
           java-version: '17'
       - uses: actions/setup-dotnet@v4
+        id: dotnet
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.dotnet.outputs.dotnet-version }} --force
+      - run: dotnet --version
       - run: dotnet workload install maui-android
       - name: Build MAUI sample for Android
-        run: dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj -f net8.0-android -c Debug
+        run: dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj -f net10.0-android -c Debug
 
   build-ios:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode on the runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - uses: actions/setup-dotnet@v4
+        id: dotnet
         with:
-          dotnet-version: '8.0.x'
-      - name: Show Xcode version
-        run: xcodebuild -version
+          dotnet-version: '10.0.x'
+      - name: Pin the .NET 10 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.dotnet.outputs.dotnet-version }} --force
+      - run: dotnet --version
       - run: dotnet workload install maui-ios
       - name: Build MAUI sample for iOS Simulator
         run: >
           dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj
-          -f net8.0-ios -c Debug -p:RuntimeIdentifier=iossimulator-arm64
+          -f net10.0-ios -c Debug -p:RuntimeIdentifier=iossimulator-arm64

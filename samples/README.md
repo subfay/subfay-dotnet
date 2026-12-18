@@ -56,8 +56,8 @@ for iOS or the Android SDK for Android.
 3. Run:
 
 ```bash
-dotnet build samples/SubfaySample.Maui -t:Run -f net8.0-android
-dotnet build samples/SubfaySample.Maui -t:Run -f net8.0-ios
+dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-android
+dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-ios
 ```
 
 The sample builds against the SDK source in this repo. In your own app add the NuGet
