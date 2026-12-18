@@ -10,15 +10,16 @@ namespace Subfay.Maui;
 /// calls go through the small SubfayStoreKit framework shipped in this package
 /// (see native/ios), which answers in JSON.
 /// </summary>
-internal sealed unsafe class AppleStoreBridge : IStoreBridge
+internal sealed class AppleStoreBridge : IStoreBridge
 {
     private const string Lib = "__Internal";
 
-    [DllImport(Lib)] private static extern void sfy_products(byte* idsJson, nint context, delegate* unmanaged<nint, byte*, void> callback);
-    [DllImport(Lib)] private static extern void sfy_purchase(byte* productId, byte* accountToken, nint context, delegate* unmanaged<nint, byte*, void> callback);
-    [DllImport(Lib)] private static extern void sfy_finish(byte* transactionId, nint context, delegate* unmanaged<nint, byte*, void> callback);
-    [DllImport(Lib)] private static extern void sfy_transactions(int sync, nint context, delegate* unmanaged<nint, byte*, void> callback);
-    [DllImport(Lib)] private static extern void sfy_start_listening(delegate* unmanaged<nint, byte*, void> callback);
+    // Strings go in as UTF-8; callbacks are C function pointers taking (context, UTF-8 JSON).
+    [DllImport(Lib)] private static extern void sfy_products([MarshalAs(UnmanagedType.LPUTF8Str)] string idsJson, nint context, nint callback);
+    [DllImport(Lib)] private static extern void sfy_purchase([MarshalAs(UnmanagedType.LPUTF8Str)] string productId, [MarshalAs(UnmanagedType.LPUTF8Str)] string accountToken, nint context, nint callback);
+    [DllImport(Lib)] private static extern void sfy_finish([MarshalAs(UnmanagedType.LPUTF8Str)] string transactionId, nint context, nint callback);
+    [DllImport(Lib)] private static extern void sfy_transactions(int sync, nint context, nint callback);
+    [DllImport(Lib)] private static extern void sfy_start_listening(nint callback);
 
     private static readonly ConcurrentDictionary<nint, TaskCompletionSource<JsonElement>> Pending = new();
     private static long _nextContext;
@@ -32,7 +33,7 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
     {
         if (!IsSupported) return Array.Empty<StoreProduct>();
         var json = JsonSerializer.Serialize(productIds);
-        var result = await CallAsync((ctx, cb) => { fixed (byte* p = Utf8(json)) sfy_products(p, ctx, cb); }, ct).ConfigureAwait(false);
+        var result = await CallAsync((ctx, cb) => sfy_products(json, ctx, cb), ct).ConfigureAwait(false);
         ThrowIfError(result);
         return result.GetProperty("products").EnumerateArray().Select(ToStoreProduct).ToList();
     }
@@ -43,12 +44,7 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
             return new BridgePurchaseResult { Status = BridgePurchaseStatus.Failed, Error = "In-app purchases need iOS 15 or later." };
 
         var token = accountToken.ToString("D");
-        var result = await CallAsync((ctx, cb) =>
-        {
-            fixed (byte* p = Utf8(product.Id))
-            fixed (byte* t = Utf8(token))
-                sfy_purchase(p, t, ctx, cb);
-        }, ct).ConfigureAwait(false);
+        var result = await CallAsync((ctx, cb) => sfy_purchase(product.Id, token, ctx, cb), ct).ConfigureAwait(false);
 
         var status = result.TryGetProperty("status", out var s) ? s.GetString() : "failed";
         return status switch
@@ -63,7 +59,7 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
     public async Task FinishAsync(StoreTransaction transaction, bool consumable, CancellationToken ct)
     {
         // StoreKit finishes consumables and everything else the same way.
-        var result = await CallAsync((ctx, cb) => { fixed (byte* p = Utf8(transaction.Id)) sfy_finish(p, ctx, cb); }, ct).ConfigureAwait(false);
+        var result = await CallAsync((ctx, cb) => sfy_finish(transaction.Id, ctx, cb), ct).ConfigureAwait(false);
         if (!result.TryGetProperty("finished", out var f) || !f.GetBoolean())
             throw new InvalidOperationException($"StoreKit could not finish transaction {transaction.Id}.");
     }
@@ -83,12 +79,12 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
     {
         if (!IsSupported) return;
         _listener = onTransaction;
-        sfy_start_listening(&OnUpdate);
+        sfy_start_listening(Callbacks.Update);
     }
 
     // ---------------------------------------------------------------- plumbing
 
-    private delegate void StartCall(nint context, delegate* unmanaged<nint, byte*, void> callback);
+    private delegate void StartCall(nint context, nint callback);
 
     private static async Task<JsonElement> CallAsync(StartCall start, CancellationToken ct)
     {
@@ -97,7 +93,7 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
         Pending[context] = tcs;
         try
         {
-            start(context, &OnResult);
+            start(context, Callbacks.Result);
         }
         catch
         {
@@ -111,14 +107,14 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
     }
 
     [UnmanagedCallersOnly]
-    private static void OnResult(nint context, byte* json)
+    private static void OnResult(nint context, nint json)
     {
         var element = Parse(json);
         if (Pending.TryRemove(context, out var tcs)) tcs.TrySetResult(element);
     }
 
     [UnmanagedCallersOnly]
-    private static void OnUpdate(nint context, byte* json)
+    private static void OnUpdate(nint context, nint json)
     {
         var listener = _listener;
         if (listener == null) return;
@@ -134,14 +130,19 @@ internal sealed unsafe class AppleStoreBridge : IStoreBridge
         }
     }
 
-    private static JsonElement Parse(byte* json)
+    private static JsonElement Parse(nint json)
     {
-        var text = json == null ? "{}" : Marshal.PtrToStringUTF8((nint)json) ?? "{}";
+        var text = json == 0 ? "{}" : Marshal.PtrToStringUTF8(json) ?? "{}";
         using var doc = JsonDocument.Parse(text);
         return doc.RootElement.Clone();
     }
 
-    private static byte[] Utf8(string value) => System.Text.Encoding.UTF8.GetBytes(value + "\0");
+    /// <summary>The only unsafe code: taking the addresses of the two callbacks.</summary>
+    private static unsafe class Callbacks
+    {
+        public static readonly nint Result = (nint)(delegate* unmanaged<nint, nint, void>)&OnResult;
+        public static readonly nint Update = (nint)(delegate* unmanaged<nint, nint, void>)&OnUpdate;
+    }
 
     private static void ThrowIfError(JsonElement result)
     {
