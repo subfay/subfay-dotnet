@@ -48,7 +48,7 @@ refunds and cancellations reach it only through these notifications.
 
 ## 3. Run the sample
 
-Needs the .NET 8 SDK with the MAUI workload (`dotnet workload install maui`), plus Xcode
+Needs the .NET 10 SDK with the MAUI workload (`dotnet workload install maui`), plus Xcode
 for iOS or the Android SDK for Android.
 
 1. Put your key in `SubfaySample.Maui/SampleSettings.cs` (or type it on the Configure screen).
