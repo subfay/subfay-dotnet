@@ -50,6 +50,14 @@ jobs:
         run: |
           nm -gU native/ios/build/iphoneos/SubfayStoreKit.framework/SubfayStoreKit | grep -E "_sfy_(products|purchase|finish|transactions|start_listening)$"
       - run: dotnet build src/Subfay.Maui/Subfay.Maui.csproj -c Release -f net10.0-ios -p:SubfayPlatforms=true
+      - name: Build a bare iOS app that uses the library
+        run: dotnet build tests/IosLinkCheck/IosLinkCheck.csproj -c Release -p:SubfayPlatforms=true
+      - name: Check the app bundle carries the StoreKit framework
+        run: |
+          APP=$(find tests/IosLinkCheck/bin -name "*.app" -type d | head -1)
+          echo "$APP"
+          ls "$APP/Frameworks"
+          test -f "$APP/Frameworks/SubfayStoreKit.framework/SubfayStoreKit"
       - run: dotnet pack src/Subfay.Maui/Subfay.Maui.csproj -c Release -p:SubfayPlatforms=true -o ./artifacts
       - name: Check the package carries the iOS framework
         run: |
