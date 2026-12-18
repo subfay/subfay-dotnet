@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>Subfay.Maui</PackageId>
+    <Version>1.1.0</Version>
+    <Authors>Subfay</Authors>
+    <Company>Subfay</Company>
+    <Description>.NET MAUI add-ons for the Subfay SDK: a paywall view drawn from the dashboard design, SecureStorage session storage and UI-thread entitlement updates.</Description>
+    <PackageTags>subscription;in-app-purchase;iap;maui;paywall;subfay</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/subfay/subfay-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 8.0.x keeps the package usable from net8 and net9 MAUI apps; the app's own Maui version wins. -->
+    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.100" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Subfay/Subfay.csproj" />
+  </ItemGroup>
+
+</Project>
