@@ -31,7 +31,7 @@ jobs:
 
   # Builds the StoreKit 2 framework with Xcode and compiles the iOS code. No device or App Store here.
   ios:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Pick the newest Xcode
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      # The runner also has a newer .NET SDK whose iOS tools need a newer Xcode; stay on .NET 10.
+      # The runner also has a newer .NET SDK; build with .NET 10 like the other jobs.
       - name: Use the .NET 10 SDK
         run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
       # Restore looks at every target framework, so the android workload is needed here too.
@@ -53,8 +53,10 @@ jobs:
         run: |
           nm -gU native/ios/build/iphoneos/SubfayStoreKit.framework/SubfayStoreKit | grep -E "_sfy_(products|purchase|finish|transactions|start_listening)$"
       - run: dotnet build src/Subfay.Maui/Subfay.Maui.csproj -c Release -f net10.0-ios -p:SubfayPlatforms=true
+      # The current .NET iOS tools ask for a newer Xcode than GitHub's Macs have;
+      # the version check is skipped for this simulator-only build.
       - name: Build a bare iOS app that uses the library
-        run: dotnet build tests/IosLinkCheck/IosLinkCheck.csproj -c Release -p:SubfayPlatforms=true
+        run: dotnet build tests/IosLinkCheck/IosLinkCheck.csproj -c Release -p:SubfayPlatforms=true -p:ValidateXcodeVersion=false
       - name: Check the app bundle carries the StoreKit framework
         run: |
           APP=$(find tests/IosLinkCheck/bin -name "*.app" -type d | head -1)
