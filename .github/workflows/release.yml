@@ -1,8 +1,8 @@
 name: Release
 
 # Publishes Subfay to NuGet via Trusted Publishing (OIDC — no long-lived API
-# key). Trigger by pushing a tag like v1.2.3 (bump <Version> in Subfay.csproj to
-# match first), or run manually.
+# key). Trigger by pushing a tag like v1.2.3 (bump <Version> in src/Subfay/Subfay.csproj,
+# src/Subfay.Maui/Subfay.Maui.csproj and Subfay.Version to match first), or run manually.
 #
 # One-time setup:
 #   1. nuget.org → your username → Trusted Publishing → add a policy:
@@ -34,7 +34,10 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - run: dotnet pack -c Release -o ./artifacts
+      - run: dotnet test Subfay.sln -c Release
+
+      # Packs Subfay and Subfay.Maui (the test project is not packable).
+      - run: dotnet pack Subfay.sln -c Release -o ./artifacts
 
       # Exchange the GitHub OIDC token for a short-lived NuGet API key.
       - name: NuGet login (OIDC → temp API key)

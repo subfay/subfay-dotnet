@@ -5,24 +5,30 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <!-- Package Info -->
     <PackageId>Subfay</PackageId>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Authors>Subfay</Authors>
     <Company>Subfay</Company>
     <Product>Subfay SDK</Product>
-    <Description>.NET SDK for Subfay — subscriptions, in-app purchase entitlements and customer identity. Works in MAUI, ASP.NET, console and any .NET 8+ app.</Description>
+    <Description>.NET SDK for Subfay — customers, entitlements, purchase validation, offerings, paywall config and consumable balances. Works in MAUI, ASP.NET, console and any .NET 8+ app.</Description>
     <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/subfay/subfay-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>subfay;in-app-purchase;subscriptions;entitlements;iap</PackageTags>
+    <PackageTags>subfay;in-app-purchase;subscriptions;entitlements;iap;maui;paywall</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="../../README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Subfay.Tests" />
   </ItemGroup>
 
 </Project>
