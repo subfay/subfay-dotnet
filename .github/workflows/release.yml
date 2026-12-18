@@ -40,6 +40,9 @@ jobs:
             8.0.x
             10.0.x
 
+      # The runner also has a newer .NET SDK whose iOS tools need a newer Xcode; stay on .NET 10.
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
       - run: dotnet workload install android ios
 
       - run: dotnet test Subfay.sln -c Release
