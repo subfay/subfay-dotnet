@@ -43,7 +43,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet workload install ios
+      # Restore looks at every target framework, so the android workload is needed here too.
+      - run: dotnet workload install ios android
       - run: sh native/ios/build.sh
       - name: Check the framework exports the C entry points
         run: |
