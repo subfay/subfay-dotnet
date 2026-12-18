@@ -53,6 +53,10 @@ jobs:
         run: |
           nm -gU native/ios/build/iphoneos/SubfayStoreKit.framework/SubfayStoreKit | grep -E "_sfy_(products|purchase|finish|transactions|start_listening)$"
       - run: dotnet build src/Subfay.Maui/Subfay.Maui.csproj -c Release -f net10.0-ios -p:SubfayPlatforms=true
+      - name: Check the library carries the StoreKit framework
+        run: |
+          ls src/Subfay.Maui/bin/Release/net10.0-ios/
+          ls src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources*
       # The current .NET iOS tools ask for a newer Xcode than GitHub's Macs have;
       # the version check is skipped for this simulator-only build.
       - name: Build a bare iOS app that uses the library
@@ -68,3 +72,4 @@ jobs:
         run: |
           unzip -l artifacts/Subfay.Maui.*.nupkg | tee /tmp/pkg.txt
           grep -q "net10.0-ios" /tmp/pkg.txt
+          grep -q "lib/net10.0-ios/Subfay.Maui.resources" /tmp/pkg.txt

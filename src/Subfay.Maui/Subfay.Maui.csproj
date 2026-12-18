@@ -75,6 +75,17 @@
     <Exec Command="sh &quot;$(MSBuildThisFileDirectory)../../native/ios/build.sh&quot;" />
   </Target>
 
+  <!--
+    A plain library (not a binding project) does not package its NativeReference items, so an
+    app that uses Subfay.Maui would not link SubfayStoreKit. Running the iOS SDK's own
+    binding-resource step writes Subfay.Maui.resources next to the dll; apps pick it up from
+    there (project reference) or from lib/net10.0-ios in the NuGet package.
+  -->
+  <Target Name="SubfayPackageStoreKit"
+          AfterTargets="CoreCompile"
+          DependsOnTargets="_CreateBindingResourcePackage"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios'" />
+
   <ItemGroup>
     <ProjectReference Include="../Subfay/Subfay.csproj" />
   </ItemGroup>
