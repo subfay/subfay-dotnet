@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -14,6 +15,15 @@ namespace Subfay;
 /// </summary>
 public class Subfay
 {
+    private const string SdkVersion = "1.0.1";
+
+    // The API answers in camelCase ("success", "data"); System.Text.Json is
+    // case-sensitive by default, so without this nothing was ever read.
+    private static readonly JsonSerializerOptions ApiJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private static readonly Lazy<Subfay> _instance = new(() => new Subfay());
     public static Subfay Instance => _instance.Value;
 
@@ -54,7 +64,10 @@ public class Subfay
             Timeout = TimeSpan.FromMilliseconds(options.Timeout)
         };
         _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-        _httpClient.DefaultRequestHeaders.Add("User-Agent", "Subfay/MAUI/1.0.0");
+        // "Subfay/MAUI/1.0.0" is not a valid User-Agent product token (the version
+        // may not contain '/'), so HttpHeaders.Add threw FormatException and
+        // ConfigureAsync failed on every call.
+        _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Subfay-dotnet", SdkVersion));
 
         Log("SDK configured for " + environment, LogLevel.Info);
 
@@ -183,7 +196,9 @@ public class Subfay
         }
 
         var baseURL = _configuration.Options.BaseURL ?? _configuration.Environment.GetBaseURL();
-        var url = $"{baseURL}/entitlements/{Uri.EscapeDataString(customer.ExternalId)}";
+        // The backend serves this at /iap/entitlements/{appUserId} (IapController);
+        // /entitlements/{id} does not exist and always returned 404.
+        var url = $"{baseURL.TrimEnd('/')}/iap/entitlements/{Uri.EscapeDataString(customer.ExternalId)}";
 
         Log("Fetching entitlements from server", LogLevel.Debug);
 
@@ -202,9 +217,15 @@ public class Subfay
             }
 
             var jsonString = await response.Content.ReadAsStringAsync();
-            var result = JsonSerializer.Deserialize<EntitlementsResponse>(jsonString);
+            var result = JsonSerializer.Deserialize<EntitlementsResponse>(jsonString, ApiJsonOptions);
 
-            var entitlements = result?.Data?.Entitlements ?? new List<string>();
+            // data is a list of { key, activeFrom, activeUntil, isActive }, not
+            // { customerId, entitlements: [...] } as this used to expect.
+            var entitlements = (result?.Data ?? new List<EntitlementItem>())
+                .Where(e => e.IsActive && !string.IsNullOrEmpty(e.Key))
+                .Select(e => e.Key)
+                .Distinct()
+                .ToList();
 
             // Update cache
             await SaveEntitlementsAsync(entitlements);
@@ -226,6 +247,15 @@ public class Subfay
         catch (HttpRequestException ex)
         {
             throw new SubfayException($"Network error: {ex.Message}", SubfayExceptionType.NetworkError);
+        }
+        catch (TaskCanceledException ex)
+        {
+            // HttpClient reports its own timeout as a cancellation.
+            throw new SubfayException($"Request timed out: {ex.Message}", SubfayExceptionType.NetworkError);
+        }
+        catch (JsonException ex)
+        {
+            throw new SubfayException($"Unexpected response from server: {ex.Message}", SubfayExceptionType.ServerError);
         }
     }
 
@@ -327,8 +357,11 @@ public static class EnvironmentExtensions
     public static string GetBaseURL(this Environment environment) =>
         environment switch
         {
+            // There is one API host. The backend picks sandbox or production from
+            // the API key (sk_test_/pk_test_ vs live keys); sandbox-api.subfay.com
+            // is not served and every sandbox call failed to resolve.
             Environment.Production => "https://api.subfay.com",
-            Environment.Sandbox => "https://sandbox-api.subfay.com",
+            Environment.Sandbox => "https://api.subfay.com",
             _ => throw new ArgumentOutOfRangeException(nameof(environment))
         };
 }
@@ -381,13 +414,16 @@ public class EntitlementsChangedEventArgs : EventArgs
 internal class EntitlementsResponse
 {
     public bool Success { get; set; }
-    public EntitlementsData? Data { get; set; }
+    public List<EntitlementItem>? Data { get; set; }
+    public string? Error { get; set; }
 }
 
-internal class EntitlementsData
+internal class EntitlementItem
 {
-    public string? CustomerId { get; set; }
-    public List<string> Entitlements { get; set; } = new();
+    public string Key { get; set; } = string.Empty;
+    public DateTime ActiveFrom { get; set; }
+    public DateTime? ActiveUntil { get; set; }
+    public bool IsActive { get; set; }
 }
 
 /// <summary>
