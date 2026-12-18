@@ -13,7 +13,7 @@ namespace SomeApp
         public void Readme_alias_reaches_the_shared_instance()
         {
             Assert.Same(SubfayClient.Instance, global::Subfay.Subfay.Instance);
-            Assert.Equal("1.1.0", SubfayClient.Version);
+            Assert.Equal("1.2.0", SubfayClient.Version);
             Assert.Equal(SubfayExceptionType.NotConfigured, new SubfayException("x", SubfayExceptionType.NotConfigured).Type);
         }
     }
