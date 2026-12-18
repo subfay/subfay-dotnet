@@ -56,7 +56,8 @@ jobs:
       - name: Check the library carries the StoreKit framework
         run: |
           ls src/Subfay.Maui/bin/Release/net10.0-ios/
-          ls src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources*
+          find src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources -maxdepth 3
+          test -f src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources/manifest
       # The current .NET iOS tools ask for a newer Xcode than GitHub's Macs have;
       # the version check is skipped for this simulator-only build.
       - name: Build a bare iOS app that uses the library

@@ -77,14 +77,40 @@
 
   <!--
     A plain library (not a binding project) does not package its NativeReference items, so an
-    app that uses Subfay.Maui would not link SubfayStoreKit. Running the iOS SDK's own
-    binding-resource step writes Subfay.Maui.resources next to the dll; apps pick it up from
-    there (project reference) or from lib/net10.0-ios in the NuGet package.
+    app that uses Subfay.Maui would not link SubfayStoreKit. This writes the same
+    "Subfay.Maui.resources" folder a binding project would (the framework plus a manifest)
+    next to the dll. Apps pick it up from there through a project reference, and the iOS SDK's
+    pack step puts it in lib/net10.0-ios of the NuGet package.
   -->
   <Target Name="SubfayPackageStoreKit"
-          AfterTargets="CoreCompile"
-          DependsOnTargets="_CreateBindingResourcePackage"
-          Condition="'$(TargetPlatformIdentifier)' == 'ios'" />
+          AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios'">
+    <PropertyGroup>
+      <_SubfayResources>$(TargetDir)$(TargetName).resources</_SubfayResources>
+      <_SubfayManifest><![CDATA[<BindingAssembly>
+	<NativeReference Name="SubfayStoreKit.xcframework">
+		<ForceLoad></ForceLoad>
+		<Frameworks>StoreKit</Frameworks>
+		<IsCxx></IsCxx>
+		<Kind>Framework</Kind>
+		<LinkerFlags></LinkerFlags>
+		<LinkWithSwiftSystemLibraries></LinkWithSwiftSystemLibraries>
+		<NeedsGccExceptionHandling></NeedsGccExceptionHandling>
+		<SmartLink>false</SmartLink>
+		<WeakFrameworks></WeakFrameworks>
+	</NativeReference>
+</BindingAssembly>]]></_SubfayManifest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SubfayFrameworkFile Include="$(SubfayStoreKitFramework)/**/*" />
+    </ItemGroup>
+    <Error Condition="'@(_SubfayFrameworkFile)' == ''" Text="SubfayStoreKit.xcframework was not found at $(SubfayStoreKitFramework). Run native/ios/build.sh on a Mac." />
+    <RemoveDir Directories="$(_SubfayResources)" />
+    <Copy SourceFiles="@(_SubfayFrameworkFile)"
+          DestinationFiles="@(_SubfayFrameworkFile->'$(_SubfayResources)/SubfayStoreKit.xcframework/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <WriteLinesToFile File="$(_SubfayResources)/manifest" Lines="$(_SubfayManifest)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <Message Importance="high" Text="Subfay.Maui: packaged SubfayStoreKit.xcframework into $(_SubfayResources)" />
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="../Subfay/Subfay.csproj" />
