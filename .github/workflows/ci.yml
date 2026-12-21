@@ -74,4 +74,4 @@ jobs:
         run: |
           unzip -l artifacts/Subfay.Maui.*.nupkg | tee /tmp/pkg.txt
           grep -q "net10.0-ios" /tmp/pkg.txt
-          grep -q "lib/net10.0-ios/Subfay.Maui.resources" /tmp/pkg.txt
+          grep -qE "lib/net10.0-ios[0-9.]*/Subfay.Maui.resources/manifest" /tmp/pkg.txt
