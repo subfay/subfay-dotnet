@@ -6,17 +6,17 @@ namespace Subfay.Maui;
 
 /// <summary>
 /// Draws the paywall designed in the Subfay dashboard (single, comparison or
-/// features template) from the current offering. The view does not take payment:
-/// <see cref="PurchaseHandler"/> gets the chosen plan, your code runs the store
-/// purchase and calls <c>ValidatePurchaseAsync</c>. Same behaviour as the React
-/// Native <c>&lt;Paywall&gt;</c>.
+/// features template) from the current offering, with the prices the App Store or
+/// Google Play shows on this device. The buy button purchases the chosen plan
+/// through <see cref="SubfayStore"/>, which has Subfay validate it; the restore link
+/// restores through the store. Same behaviour as the React Native <c>&lt;Paywall&gt;</c>.
 /// </summary>
 /// <example>
 /// <code>
-/// var paywall = new SubfayPaywallView
+/// var paywall = new SubfayPaywallView();
+/// paywall.PurchaseCompleted += async (_, outcome) =>
 /// {
-///     PurchaseHandler = plan => MyStore.BuyAsync(plan.StoreProductId!),
-///     RestoreHandler = () => MyStore.RestoreAsync(),
+///     if (outcome.IsSuccess) await Navigation.PopModalAsync();
 /// };
 /// paywall.Closed += (_, _) => Navigation.PopModalAsync();
 /// </code>
@@ -25,7 +25,7 @@ public class SubfayPaywallView : ContentView
 {
     public static readonly BindableProperty OfferingProperty = BindableProperty.Create(
         nameof(Offering), typeof(CurrentOffering), typeof(SubfayPaywallView), null,
-        propertyChanged: (b, _, n) => ((SubfayPaywallView)b).ShowState(new PaywallState((CurrentOffering?)n)));
+        propertyChanged: (b, _, n) => ((SubfayPaywallView)b).ShowOffering((CurrentOffering?)n));
 
     public static readonly BindableProperty FallbackContentProperty = BindableProperty.Create(
         nameof(FallbackContent), typeof(View), typeof(SubfayPaywallView), null,
@@ -37,6 +37,7 @@ public class SubfayPaywallView : ContentView
     private PaywallState? _state;
     private bool _busy;
     private bool _loaded;
+    private IReadOnlyDictionary<string, StoreProduct> _storeProducts = new Dictionary<string, StoreProduct>();
 
     public SubfayPaywallView()
     {
@@ -72,16 +73,31 @@ public class SubfayPaywallView : ContentView
     /// <summary>The SDK instance to read from. Defaults to <see cref="Subfay.Instance"/>.</summary>
     public global::Subfay.Subfay Client { get; set; } = global::Subfay.Subfay.Instance;
 
-    /// <summary>Runs the store purchase for the chosen plan. The CTA shows a spinner until it finishes.</summary>
+    /// <summary>The store used for prices, purchases and restore. Defaults to <see cref="SubfayStore.Instance"/>.</summary>
+    public SubfayStore Store { get; set; } = SubfayStore.Instance;
+
+    /// <summary>
+    /// Replaces the built-in purchase. Leave it null to buy through <see cref="Store"/>
+    /// (the usual case). The CTA shows a spinner until it finishes.
+    /// </summary>
     public Func<OfferingPlan, Task>? PurchaseHandler { get; set; }
 
-    /// <summary>Runs a restore. The restore link is hidden when this is null.</summary>
+    /// <summary>
+    /// Replaces the built-in restore. Leave it null to restore through <see cref="Store"/>.
+    /// The restore link is hidden when neither is available.
+    /// </summary>
     public Func<Task>? RestoreHandler { get; set; }
+
+    /// <summary>A purchase from the buy button finished (any outcome, including cancelled).</summary>
+    public event EventHandler<PurchaseOutcome>? PurchaseCompleted;
+
+    /// <summary>A restore from the restore link finished.</summary>
+    public event EventHandler<RestoreResult>? RestoreCompleted;
 
     /// <summary>The user pressed the close button.</summary>
     public event EventHandler? Closed;
 
-    /// <summary>A purchase or restore handler threw.</summary>
+    /// <summary>A purchase or restore threw (for example the user is not identified yet).</summary>
     public event EventHandler<Exception>? HandlerFailed;
 
     /// <summary>The selection logic behind the view, for custom UI or tests.</summary>
@@ -91,14 +107,71 @@ public class SubfayPaywallView : ContentView
     public async Task ReloadAsync()
     {
         Content = LoadingContent ?? new ActivityIndicator { IsRunning = true, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        PaywallState state;
         try
         {
-            ShowState(await Client.GetPaywallAsync());
+            state = await Client.GetPaywallAsync();
         }
         catch (SubfayException)
         {
-            ShowState(new PaywallState(null));
+            state = new PaywallState(null);
         }
+        await LoadStorePricesAsync(state);
+        ShowState(state);
+    }
+
+    private async Task LoadStorePricesAsync(PaywallState state)
+    {
+        if (!Store.IsSupported) return;
+        try
+        {
+            var ids = state.Plans.SelectMany(p => p.Products).Select(p => p.StoreProductId).ToList();
+            var products = await Store.GetProductsAsync(ids);
+            _storeProducts = products.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+        }
+        catch (Exception)
+        {
+            // Prices are shown when the store answers; the paywall still works without them.
+        }
+    }
+
+    private StoreProduct? StoreProductFor(OfferingPlan plan) =>
+        plan.Products.Select(p => _storeProducts.TryGetValue(p.StoreProductId, out var sp) ? sp : null).FirstOrDefault(sp => sp != null);
+
+    private bool CanPurchase => PurchaseHandler != null || Store.IsSupported;
+
+    private bool CanRestore => RestoreHandler != null || Store.IsSupported;
+
+    private async Task PurchaseAsync(OfferingPlan plan)
+    {
+        if (PurchaseHandler != null)
+        {
+            await PurchaseHandler(plan);
+            return;
+        }
+        var outcome = await Store.PurchaseAsync(plan);
+        PurchaseCompleted?.Invoke(this, outcome);
+        if (outcome.IsSuccess) await ReloadAsync();
+    }
+
+    private async Task RestoreAsync()
+    {
+        if (RestoreHandler != null)
+        {
+            await RestoreHandler();
+            return;
+        }
+        var result = await Store.RestorePurchasesAsync();
+        RestoreCompleted?.Invoke(this, result);
+        await ReloadAsync();
+    }
+
+    private async void ShowOffering(CurrentOffering? offering)
+    {
+        var state = new PaywallState(offering);
+        ShowState(state);
+        await LoadStorePricesAsync(state);
+        if (ReferenceEquals(_state, state)) Render();
     }
 
     private void ShowState(PaywallState state)
@@ -218,21 +291,21 @@ public class SubfayPaywallView : ContentView
             FontSize = 17,
             CornerRadius = (int)radius,
             HeightRequest = 52,
-            IsEnabled = !_busy && state.SelectedPlan != null && PurchaseHandler != null
+            IsEnabled = !_busy && state.SelectedPlan != null && CanPurchase
         };
         cta.Clicked += async (_, _) =>
         {
             var plan = state.SelectedPlan;
-            if (plan != null && PurchaseHandler != null) await RunBusyAsync(() => PurchaseHandler(plan));
+            if (plan != null && CanPurchase) await RunBusyAsync(() => PurchaseAsync(plan));
         };
         stack.Add(_busy
             ? new Grid { Children = { cta, new ActivityIndicator { IsRunning = true, Color = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center } } }
             : cta);
 
-        if (content.ShowRestore && RestoreHandler != null)
+        if (content.ShowRestore && CanRestore)
         {
             var restore = new Button { Text = "Restore purchases", TextColor = muted, BackgroundColor = Colors.Transparent, FontSize = 14, IsEnabled = !_busy };
-            restore.Clicked += async (_, _) => await RunBusyAsync(RestoreHandler);
+            restore.Clicked += async (_, _) => await RunBusyAsync(RestoreAsync);
             stack.Add(restore);
         }
 
@@ -269,7 +342,12 @@ public class SubfayPaywallView : ContentView
         body.Add(header);
 
         var price = new FormattedString();
-        if (!string.IsNullOrWhiteSpace(plan.PlanType)) price.Spans.Add(new Span { Text = plan.PlanType, TextColor = muted });
+        var storeProduct = StoreProductFor(plan);
+        if (storeProduct != null && !string.IsNullOrWhiteSpace(storeProduct.DisplayPrice))
+        {
+            price.Spans.Add(new Span { Text = storeProduct.DisplayPrice, TextColor = text, FontAttributes = FontAttributes.Bold });
+        }
+        if (!string.IsNullOrWhiteSpace(plan.PlanType)) price.Spans.Add(new Span { Text = (price.Spans.Count > 0 ? "  " : string.Empty) + plan.PlanType, TextColor = muted });
         if (!string.IsNullOrWhiteSpace(plan.OriginalDisplayPrice))
         {
             price.Spans.Add(new Span { Text = (price.Spans.Count > 0 ? "  " : string.Empty) + plan.OriginalDisplayPrice, TextColor = muted, TextDecorations = TextDecorations.Strikethrough });

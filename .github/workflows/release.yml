@@ -23,21 +23,32 @@ on:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # macOS: the iOS part of Subfay.Maui (StoreKit 2 framework) needs Xcode.
+    runs-on: macos-26
     permissions:
       id-token: write # OIDC token for Trusted Publishing
       contents: read
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pick the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # The runner also has a newer .NET SDK; build with .NET 10 like CI.
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
+      - run: dotnet workload install android ios
 
       - run: dotnet test Subfay.sln -c Release
 
-      # Packs Subfay and Subfay.Maui (the test project is not packable).
-      - run: dotnet pack Subfay.sln -c Release -o ./artifacts
+      # Packs Subfay and Subfay.Maui with its Android and iOS builds (the test project is not packable).
+      - run: dotnet pack Subfay.sln -c Release -p:SubfayPlatforms=true -o ./artifacts
 
       # Exchange the GitHub OIDC token for a short-lived NuGet API key.
       - name: NuGet login (OIDC → temp API key)

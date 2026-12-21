@@ -1,7 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!--
+      net10.0 is the plain build (Windows, Mac Catalyst, unit tests): everything but the store.
+      The Android and iOS builds need the .NET workloads, so they are only added when asked
+      for with -p:SubfayPlatforms=true (CI and release do this). iOS also needs a Mac with Xcode.
+    -->
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(SubfayPlatforms)' == 'true'">$(TargetFrameworks);net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="'$(SubfayPlatforms)' == 'true' and $([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">23.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -9,10 +19,10 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <PackageId>Subfay.Maui</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>Subfay</Authors>
     <Company>Subfay</Company>
-    <Description>.NET MAUI add-ons for the Subfay SDK: a paywall view drawn from the dashboard design, SecureStorage session storage and UI-thread entitlement updates.</Description>
+    <Description>.NET MAUI add-ons for the Subfay SDK: native App Store (StoreKit 2) and Google Play Billing purchases settled with Subfay, a paywall view drawn from the dashboard design, SecureStorage session storage and UI-thread entitlement updates.</Description>
     <PackageTags>subscription;in-app-purchase;iap;maui;paywall;subfay</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/subfay/subfay-dotnet</PackageProjectUrl>
@@ -26,10 +36,81 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 8.0.x keeps the package usable from net8 and net9 MAUI apps; the app's own Maui version wins. -->
-    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
-    <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.100" />
+    <InternalsVisibleTo Include="Subfay.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The lowest MAUI 10 release; the app's own MAUI version wins. -->
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.10" />
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.10" />
+  </ItemGroup>
+
+  <!-- Platform code is compiled only into its own platform build. -->
+  <ItemGroup>
+    <Compile Remove="Platforms/**" />
+    <None Include="Platforms/**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <Compile Include="Platforms/Android/**/*.cs" />
+    <!-- Play Billing Library 9. -->
+    <PackageReference Include="Xamarin.Android.Google.BillingClient" Version="9.1.0.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios'">
+    <Compile Include="Platforms/iOS/**/*.cs" />
+    <NativeReference Include="$(SubfayStoreKitFramework)">
+      <Kind>Framework</Kind>
+      <SmartLink>false</SmartLink>
+      <Frameworks>StoreKit</Frameworks>
+    </NativeReference>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <SubfayStoreKitFramework>$(MSBuildThisFileDirectory)../../native/ios/build/SubfayStoreKit.xcframework</SubfayStoreKitFramework>
+  </PropertyGroup>
+
+  <!-- Builds the StoreKit 2 framework from native/ios/SubfayStoreKit.swift when it is missing. -->
+  <Target Name="SubfayBuildStoreKit"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios' and !Exists('$(SubfayStoreKitFramework)')">
+    <Exec Command="sh &quot;$(MSBuildThisFileDirectory)../../native/ios/build.sh&quot;" />
+  </Target>
+
+  <!--
+    A plain library (not a binding project) does not package its NativeReference items, so an
+    app that uses Subfay.Maui would not link SubfayStoreKit. This writes the same
+    "Subfay.Maui.resources" folder a binding project would (the framework plus a manifest)
+    next to the dll. Apps pick it up from there through a project reference, and the iOS SDK's
+    pack step puts it in lib/net10.0-ios of the NuGet package.
+  -->
+  <Target Name="SubfayPackageStoreKit"
+          AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios'">
+    <PropertyGroup>
+      <_SubfayResources>$(TargetDir)$(TargetName).resources</_SubfayResources>
+      <_SubfayManifest><![CDATA[<BindingAssembly>
+	<NativeReference Name="SubfayStoreKit.xcframework">
+		<ForceLoad></ForceLoad>
+		<Frameworks>StoreKit</Frameworks>
+		<IsCxx></IsCxx>
+		<Kind>Framework</Kind>
+		<LinkerFlags></LinkerFlags>
+		<LinkWithSwiftSystemLibraries></LinkWithSwiftSystemLibraries>
+		<NeedsGccExceptionHandling></NeedsGccExceptionHandling>
+		<SmartLink>false</SmartLink>
+		<WeakFrameworks></WeakFrameworks>
+	</NativeReference>
+</BindingAssembly>]]></_SubfayManifest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SubfayFrameworkFile Include="$(SubfayStoreKitFramework)/**/*" />
+    </ItemGroup>
+    <Error Condition="'@(_SubfayFrameworkFile)' == ''" Text="SubfayStoreKit.xcframework was not found at $(SubfayStoreKitFramework). Run native/ios/build.sh on a Mac." />
+    <RemoveDir Directories="$(_SubfayResources)" />
+    <Copy SourceFiles="@(_SubfayFrameworkFile)"
+          DestinationFiles="@(_SubfayFrameworkFile->'$(_SubfayResources)/SubfayStoreKit.xcframework/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <WriteLinesToFile File="$(_SubfayResources)/manifest" Lines="$(_SubfayManifest)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <Message Importance="high" Text="Subfay.Maui: packaged SubfayStoreKit.xcframework into $(_SubfayResources)" />
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="../Subfay/Subfay.csproj" />
