@@ -59,9 +59,10 @@ jobs:
           find src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources -maxdepth 3
           test -f src/Subfay.Maui/bin/Release/net10.0-ios/Subfay.Maui.resources/manifest
       # The current .NET iOS tools ask for a newer Xcode than GitHub's Macs have;
-      # the version check is skipped for this simulator-only build.
+      # the version check is skipped for this simulator-only build. A simulator app
+      # needs no signature, so signing is off too (it failed on runner clock drift).
       - name: Build a bare iOS app that uses the library
-        run: dotnet build tests/IosLinkCheck/IosLinkCheck.csproj -c Release -p:SubfayPlatforms=true -p:ValidateXcodeVersion=false
+        run: dotnet build tests/IosLinkCheck/IosLinkCheck.csproj -c Release -p:SubfayPlatforms=true -p:ValidateXcodeVersion=false -p:EnableCodeSigning=false
       - name: Check the app bundle carries the StoreKit framework
         run: |
           APP=$(find tests/IosLinkCheck/bin -name "*.app" -type d | head -1)
