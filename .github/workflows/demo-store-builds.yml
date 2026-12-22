@@ -1,0 +1,131 @@
+name: Demo store builds
+
+# Builds the Subfay demo app (samples/SubfaySample.Maui) for store testing:
+#   - a signed .aab for Google Play internal testing
+#   - a signed .ipa for TestFlight
+# Both are uploaded as workflow artifacts only. Nothing is sent to Google or Apple:
+# you upload the files yourself (Play Console, or Transporter / Xcode for TestFlight).
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   SUBFAY_DEMO_API_KEY           publishable pk_test_… key of the demo app in the Subfay dashboard
+#   ANDROID_KEYSTORE_BASE64       base64 of the upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD     keystore password
+#   ANDROID_KEY_ALIAS             key alias in the keystore
+#   ANDROID_KEY_PASSWORD          key password
+#   IOS_DIST_CERT_P12_BASE64      base64 of the Apple Distribution certificate (.p12)
+#   IOS_DIST_CERT_PASSWORD        .p12 password
+#   IOS_PROVISIONING_PROFILE_BASE64  base64 of the App Store profile for com.subfay.demo.maui
+#   IOS_CODESIGN_KEY              certificate name, e.g. "Apple Distribution: Your Name (TEAMID)"
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number (must be higher than the last upload)
+        required: true
+      platform:
+        description: Which build
+        type: choice
+        options: [both, android, ios]
+        default: both
+
+jobs:
+  android:
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch
+      - run: dotnet workload install maui-android
+      - name: Write the upload keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+      - name: Build the signed .aab
+        env:
+          SUBFAY_DEMO_API_KEY: ${{ secrets.SUBFAY_DEMO_API_KEY }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: >
+          dotnet publish samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Release -f net10.0-android
+          -p:SamplePlatform=net10.0-android -p:SubfayPlatforms=true
+          -p:ApplicationVersion=${{ inputs.build_number }}
+          -p:SubfayDemoApiKey="$SUBFAY_DEMO_API_KEY"
+          -p:AndroidSigningKeyStore="$RUNNER_TEMP/upload.jks"
+          -p:AndroidSigningStorePass=env:KS_PASS
+          -p:AndroidSigningKeyAlias="$KEY_ALIAS"
+          -p:AndroidSigningKeyPass=env:KEY_PASS
+          -o out/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subfay-demo-android-${{ inputs.build_number }}
+          path: out/android/*-Signed.aab
+          retention-days: 14
+
+  ios:
+    if: inputs.platform != 'android'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch
+      - run: dotnet workload install maui-ios android
+      - name: Install the signing certificate and profile
+        env:
+          CERT: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KC_PASS=$(uuidgen)
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$CERT_PASS" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$PROFILE" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/subfay-demo.mobileprovision"
+          rm "$RUNNER_TEMP/dist.p12"
+      - run: sh native/ios/build.sh
+      - name: Build the signed .ipa
+        env:
+          SUBFAY_DEMO_API_KEY: ${{ secrets.SUBFAY_DEMO_API_KEY }}
+          CODESIGN_KEY: ${{ secrets.IOS_CODESIGN_KEY }}
+        run: |
+          PROFILE_NAME=$(security cms -D -i "$HOME/Library/MobileDevice/Provisioning Profiles/subfay-demo.mobileprovision" | plutil -extract Name raw -)
+          dotnet publish samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Release -f net10.0-ios \
+            -p:SamplePlatform=net10.0-ios -p:SubfayPlatforms=true \
+            -p:ApplicationVersion=${{ inputs.build_number }} \
+            -p:SubfayDemoApiKey="$SUBFAY_DEMO_API_KEY" \
+            -p:CodesignKey="$CODESIGN_KEY" \
+            -p:CodesignProvision="$PROFILE_NAME" \
+            -o out/ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subfay-demo-ios-${{ inputs.build_number }}
+          path: out/ios/*.ipa
+          retention-days: 14

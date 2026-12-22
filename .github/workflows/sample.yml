@@ -1,0 +1,74 @@
+name: MAUI sample
+
+# Builds samples/SubfaySample.Maui (the Subfay demo app) for Android and the iOS
+# Simulator, with the SDK's native store code, so changes that break it show up
+# on the PR. This is a build check only: it does not run the app or buy anything.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '17'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
+      - run: dotnet workload install maui-android
+      - name: Build the demo for Android (debug)
+        run: dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Debug -f net10.0-android -p:SamplePlatform=net10.0-android -p:SubfayPlatforms=true
+      # Same packaging as the Play upload, but signed with the debug key (Play would refuse it).
+      - name: Build a release .aab
+        run: dotnet publish samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Release -f net10.0-android -p:SamplePlatform=net10.0-android -p:SubfayPlatforms=true -o out/android
+      - name: Check the .aab carries Play Billing
+        run: |
+          ls -la out/android
+          AAB=$(ls out/android/*-Signed.aab | head -1)
+          unzip -l "$AAB" | grep -E "base/dex/classes.*\.dex" | head -3
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -q "com.android.vending.BILLING"
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Use the .NET 10 SDK
+        run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
+      # The library also lists net10.0-android on a Mac, so restore needs the android workload.
+      - run: dotnet workload install maui-ios android
+      - run: sh native/ios/build.sh
+      # Like the SDK's own CI: the .NET iOS tools may ask for a newer Xcode than the runner
+      # has, and a simulator app needs no signature.
+      - name: Build the demo for the iOS Simulator
+        run: >
+          dotnet build samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Debug -f net10.0-ios
+          -p:SamplePlatform=net10.0-ios -p:SubfayPlatforms=true -p:RuntimeIdentifier=iossimulator-arm64
+          -p:ValidateXcodeVersion=false -p:EnableCodeSigning=false
+      - name: Check the app bundle carries the StoreKit framework
+        run: |
+          APP=$(find samples/SubfaySample.Maui/bin -name "*.app" -type d | head -1)
+          echo "$APP"
+          ls "$APP/Frameworks"
+          test -f "$APP/Frameworks/SubfayStoreKit.framework/SubfayStoreKit"

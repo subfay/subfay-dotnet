@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <!-- iOS can only be built on macOS. -->
+    <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
+    <!-- CI builds one platform per job: -p:SamplePlatform=net10.0-ios -->
+    <TargetFrameworks Condition="'$(SamplePlatform)' != ''">$(SamplePlatform)</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SubfaySample</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>Subfay Demo</ApplicationTitle>
+    <!--
+      Subfay's own demo app: the same id is the iOS bundle id and the Android package name, and it is
+      what the Subfay dashboard, App Store Connect and Play Console are set up with. In your app use your own.
+    -->
+    <ApplicationId>com.subfay.demo.maui</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <!-- The stores need a higher number for every upload: pass -p:ApplicationVersion=N. -->
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <!-- Play Billing 9's Google libraries need Android 7.0 (API 24). -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <!-- Android release: a signed .aab for Play internal testing. The keystore is passed on the command line, never committed. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(Configuration)' == 'Release'">
+    <AndroidPackageFormat>aab</AndroidPackageFormat>
+    <AndroidKeyStore Condition="'$(AndroidSigningKeyStore)' != ''">true</AndroidKeyStore>
+  </PropertyGroup>
+
+  <!-- iOS release: an .ipa for TestFlight, signed with the distribution certificate and App Store provisioning profile. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <ArchiveOnBuild>true</ArchiveOnBuild>
+    <BuildIpa>true</BuildIpa>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SubfayDemoApiKey)' != ''">
+    <!-- Publishable key only (pk_…): it ships inside the app. -->
+    <AssemblyMetadata Include="SubfayDemoApiKey" Value="$(SubfayDemoApiKey)" />
+  </ItemGroup>
+
+  <Target Name="SubfayDemoNeedsPlatforms" BeforeTargets="Build" Condition="'$(SubfayPlatforms)' != 'true'">
+    <Error Text="Build the demo with -p:SubfayPlatforms=true so Subfay.Maui includes its StoreKit / Play Billing code." />
+  </Target>
+
+  <ItemGroup>
+    <!-- App icon: both stores reject an upload without one. -->
+    <MauiIcon Include="Resources/AppIcon/appicon.svg" ForegroundFile="Resources/AppIcon/appiconfg.svg" Color="#4F46E5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <!--
+      Play Billing 9 brings newer AndroidX than MAUI 10 does. Without these two,
+      restore fails (NU1107 on LiveData.Core) and the dex step finds FragmentKt twice
+      (Fragment 1.9 has the Kotlin helpers that Fragment.Ktx 1.8 also carries).
+    -->
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
+    <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The sample builds against the SDK in this repo. In your app use the NuGet packages: Subfay and Subfay.Maui. -->
+    <!--
+      The store code is in the library's Android and iOS builds, which it only adds with
+      -p:SubfayPlatforms=true. Pass it on the command line (restore needs it too); the
+      NuGet package has them already.
+    -->
+    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" />
+    <ProjectReference Include="../SubfaySample.Flows/SubfaySample.Flows.csproj" />
+  </ItemGroup>
+
+</Project>
