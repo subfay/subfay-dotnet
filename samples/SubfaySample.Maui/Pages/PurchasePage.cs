@@ -9,22 +9,34 @@ public class PurchasePage : FlowPage
         "is finished only if it is valid. The Subfay customer id goes to the store as appAccountToken / obfuscatedAccountId.")
     {
         var products = new VerticalStackLayout { Spacing = 6 };
-        Body.Add(Heading("Buy a product"));
-        Body.Add(Action("Load products", async () =>
+        Body.Add(Heading("Buy a plan"));
+        Body.Add(Action("Load plans", async () =>
         {
             products.Clear();
             var (offering, prices) = await Flows.LoadOfferingAsync();
-            foreach (var product in offering?.Plans.SelectMany(p => p.Products) ?? Enumerable.Empty<OfferingPlanProduct>())
+            foreach (var plan in offering?.Plans ?? Enumerable.Empty<OfferingPlan>())
             {
-                var price = prices.TryGetValue(product.StoreProductId, out var p) ? p : "no store price";
-                products.Add(Action($"Buy {product.StoreProductId} ({price})", () => Flows.PurchaseAsync(product)));
+                var price = prices.TryGetValue(plan.StoreProductId, out var p) ? p : "not in this store";
+                products.Add(Action($"Buy {plan.Identifier}: {plan.StoreProductId} ({price})", async () =>
+                {
+                    var outcome = await Store.BuyAsync(plan);
+                    if (outcome?.IsSuccess == true)
+                        Flows.Log.Write(LogKind.Ok, "Subfay accepted the purchase. Entitlements: " +
+                            (outcome.Entitlements.Count == 0 ? "none" : string.Join(", ", outcome.Entitlements)));
+                }));
             }
         }));
         Body.Add(products);
-        Body.Add(new Label { Text = PendingStore.Message, FontSize = 12, TextColor = Colors.Gray });
+        Body.Add(new Label
+        {
+            Text = "Use a Sandbox tester (iOS) or a license tester on an internal testing track (Android). " +
+                   "No real money is charged for those accounts.",
+            FontSize = 12,
+            TextColor = Colors.Gray,
+        });
 
         // Checking a transaction you already have tests the server side today.
-        Body.Add(Heading("Check a transaction"));
+        Body.Add(Heading("Check a transaction you already have"));
         var platform = new Picker { Title = "Store", ItemsSource = new List<string> { "App Store", "Google Play" }, SelectedIndex = 0 };
         var transactionId = Field("App Store transaction id");
         var packageName = Field("Android package name", "com.example.subfay");

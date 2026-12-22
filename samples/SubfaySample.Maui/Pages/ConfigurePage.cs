@@ -19,7 +19,13 @@ public class ConfigurePage : FlowPage
         Body.Add(Action("Configure", async () =>
         {
             var env = Enum.Parse<SubfayEnvironment>((string)(environment.SelectedItem ?? nameof(SubfayEnvironment.Sandbox)));
+            // Start the store first so purchases left open by an earlier launch are settled
+            // once the session is back (this is what SubfayMaui.ConfigureAsync does).
+            Store.Start();
             await Flows.ConfigureAsync(key.Text ?? string.Empty, env, baseUrl.Text);
+            Flows.Log.Write(LogKind.Info, Store.Store.IsSupported
+                ? "Store: ready (StoreKit 2 on iOS, Google Play Billing on Android)."
+                : "Store: not available on this platform.");
         }));
     }
 }

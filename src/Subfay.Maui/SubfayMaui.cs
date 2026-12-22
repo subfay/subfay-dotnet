@@ -19,11 +19,16 @@ public static class SubfayMaui
     }
 
     /// <summary>
-    /// Configures <see cref="Subfay.Instance"/> for a MAUI app. Same as
-    /// <c>Subfay.Instance.ConfigureAsync</c> with <see cref="CreateOptions"/>.
+    /// Configures <see cref="Subfay.Instance"/> for a MAUI app and starts
+    /// <see cref="SubfayStore"/>, so purchases left open by an earlier launch, renewals
+    /// and Ask to Buy approvals are settled with Subfay without any app code.
     /// </summary>
-    public static Task ConfigureAsync(string apiKey, Environment environment = Environment.Production, ConfigOptions? options = null) =>
-        global::Subfay.Subfay.Instance.ConfigureAsync(apiKey, environment, CreateOptions(options));
+    public static async Task ConfigureAsync(string apiKey, Environment environment = Environment.Production, ConfigOptions? options = null)
+    {
+        // Listen first, so the session restored by ConfigureAsync already counts.
+        SubfayStore.Instance.Start();
+        await global::Subfay.Subfay.Instance.ConfigureAsync(apiKey, environment, CreateOptions(options)).ConfigureAwait(false);
+    }
 }
 
 /// <summary>

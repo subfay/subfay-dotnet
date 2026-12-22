@@ -1,3 +1,4 @@
+using System.Reflection;
 using SubfayEnvironment = Subfay.Environment;
 
 namespace SubfaySample;
@@ -8,11 +9,21 @@ namespace SubfaySample;
 /// </summary>
 public static class SampleSettings
 {
-    /// <summary>Dashboard → your app → API keys. pk_test_ = Sandbox, pk_live_ = Production.</summary>
-    public const string ApiKey = "pk_test_your_key_here";
+    /// <summary>
+    /// Dashboard → your app → API keys. pk_test_ = Sandbox, pk_live_ = Production.
+    /// A build can fill it in with -p:SubfayDemoApiKey=pk_test_… (the store test builds do).
+    /// </summary>
+    public static readonly string ApiKey = BuildValue("SubfayDemoApiKey") ?? "pk_test_your_key_here";
 
     public const SubfayEnvironment Environment = SubfayEnvironment.Sandbox;
 
     /// <summary>Leave empty for Subfay's API; set it to point at your own Subfay server.</summary>
     public const string BaseUrl = "";
+
+    private static string? BuildValue(string key)
+    {
+        var value = typeof(SampleSettings).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == key)?.Value;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
 }

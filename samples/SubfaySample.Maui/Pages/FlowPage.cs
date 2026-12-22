@@ -31,6 +31,8 @@ public abstract class FlowPage : ContentPage
     }
 
     protected SampleFlows Flows { get; }
+    /// <summary>The SDK's StoreKit 2 / Play Billing store (see StoreFlows).</summary>
+    protected StoreFlows Store => (StoreFlows)Flows.Store;
     protected VerticalStackLayout Body { get; }
 
     protected static Label Heading(string text) => new() { Text = text, FontAttributes = FontAttributes.Bold, FontSize = 16, Margin = new Thickness(0, 8, 0, 0) };

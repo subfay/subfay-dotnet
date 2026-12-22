@@ -5,27 +5,25 @@ samples do: open a screen, press its button, and read the call and its result in
 the log underneath. Use it to try the SDK before you integrate, or to test a flow
 against your own Subfay setup.
 
-| Screen | What it shows | Works today |
-| --- | --- | --- |
-| 1. Configure | Publishable key + environment | Yes |
-| 2. Identify | Your user id ↔ Subfay customer, profile, log out | Yes |
-| 3. Entitlements | What the user can access, live updates, sync | Yes |
-| 4. Paywall | Current offering drawn from the dashboard (`SubfayPaywallView`) | Yes (no store prices yet) |
-| 5. Purchase | Store sheet → server validation → finish | Buying: not yet. "Check a transaction" with a sandbox transaction id: yes |
-| 6. Restore | Store purchases → Subfay | Not yet |
-| 7. Balances | Consumable balances and consume with an idempotency key | Yes |
+| Screen | What it shows |
+| --- | --- |
+| 1. Configure | Publishable key + environment, starts `SubfayStore` |
+| 2. Identify | Your user id ↔ Subfay customer, profile, log out |
+| 3. Entitlements | What the user can access, live updates, sync |
+| 4. Paywall | Current offering drawn from the dashboard (`SubfayPaywallView`), store prices, buy and restore |
+| 5. Purchase | `SubfayStore.PurchaseAsync(plan)`: store sheet → Subfay checks it on its server → finished only if valid. Also "Check a transaction you already have" |
+| 6. Restore | `SubfayStore.RestorePurchasesAsync()`: the store's purchases → Subfay |
+| 7. Balances | Consumable balances and consume with an idempotency key |
 
-**Buying through the store is not in the .NET SDK yet.** StoreKit 2 (iOS) and Play
-Billing (Android) support is being added to the SDK. Until then the app uses
-`PendingStore`, which says so on the Purchase and Restore screens. When the SDK
-ships it, swap `PendingStore` for the SDK's store in `MauiProgram.cs`; the
-screens already follow the right order (buy → validate → finish only if valid).
+Buying uses the SDK's own store (`Subfay.Maui.SubfayStore`): StoreKit 2 on iOS and Google
+Play Billing on Android. The demo app is published as `com.subfay.demo.maui` for store
+testing; see `.github/workflows/demo-store-builds.yml` for the signed Play and TestFlight builds.
 
 ## Projects
 
 - `SubfaySample.Flows` — every flow as one method in `SampleFlows.cs`. Copy from here.
 - `SubfaySample.Flows.Tests` — runs every flow against a fake Subfay server and a fake store (`dotnet test`).
-- `SubfaySample.Maui` — the app: one page per flow in `Pages/`.
+- `SubfaySample.Maui` — the app: one page per flow in `Pages/`, the store calls in `StoreFlows.cs`.
 
 ## 1. Set up your app in the Subfay dashboard
 
@@ -52,12 +50,12 @@ Needs the .NET 10 SDK with the MAUI workload (`dotnet workload install maui`), p
 for iOS or the Android SDK for Android.
 
 1. Put your key in `SubfaySample.Maui/SampleSettings.cs` (or type it on the Configure screen).
-2. Set `ApplicationId` in `SubfaySample.Maui.csproj` to your bundle id / package name.
+2. To run it against your own Subfay app, set `ApplicationId` in `SubfaySample.Maui.csproj` to your bundle id / package name (it is `com.subfay.demo.maui`, Subfay's demo app).
 3. Run:
 
 ```bash
 dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-android
-dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-ios
+dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-ios   # on a Mac with Xcode
 ```
 
 The sample builds against the SDK source in this repo. In your own app add the NuGet
@@ -70,9 +68,6 @@ packages `Subfay` and `Subfay.Maui` instead.
   Subfay cannot validate those purchases.
 - **Android:** add License testers in the Play Console and install the app from an internal
   testing track at least once.
-- Until the SDK buys natively, make a sandbox purchase in another build and paste its
-  transaction id (iOS) or package name, product id and purchase token (Android) into
-  **Purchase → Check a transaction**.
 
 ## How the pieces fit
 

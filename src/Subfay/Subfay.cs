@@ -18,7 +18,7 @@ namespace Subfay;
 public class Subfay
 {
     /// <summary>The SDK version, also sent in the User-Agent.</summary>
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
 
     private const string SessionKey = "subfay_session_v2";
     private const string DeviceIdKey = "subfay_device_id";
@@ -60,6 +60,13 @@ public class Subfay
 
     /// <summary>Raised when the set of active entitlements changes. Not raised when a refresh confirms the same set.</summary>
     public event EventHandler<EntitlementsChangedEventArgs>? EntitlementsChanged;
+
+    /// <summary>
+    /// Raised after a customer is identified or restored from the saved session, and
+    /// after logout (with null). Raised on the calling thread, not the UI thread.
+    /// Subfay.Maui uses it to finish store purchases that were waiting for a customer.
+    /// </summary>
+    public event EventHandler<CustomerChangedEventArgs>? CustomerChanged;
 
     public bool IsConfigured
     {
@@ -154,6 +161,7 @@ public class Subfay
         }
         await SafeStorage(() => _storage.RemoveAsync(SessionKey)).ConfigureAwait(false);
         SetKeys(new List<string>());
+        RaiseCustomerChanged(null);
         Log("User logged out", LogLevel.Info);
     }
 
@@ -192,6 +200,7 @@ public class Subfay
         if (!sameUser) SetKeys(new List<string>());
 
         await SyncEntitlementsAsync(cancellationToken).ConfigureAwait(false);
+        RaiseCustomerChanged(Clone(identity));
         return Clone(identity);
     }
 
@@ -647,6 +656,18 @@ public class Subfay
         });
     }
 
+    private void RaiseCustomerChanged(Customer? customer)
+    {
+        try
+        {
+            CustomerChanged?.Invoke(this, new CustomerChangedEventArgs(customer));
+        }
+        catch (Exception e)
+        {
+            Log($"CustomerChanged handler threw: {e.Message}", LogLevel.Error);
+        }
+    }
+
     private void Dispatch(Action action)
     {
         Action<Action>? dispatch;
@@ -702,6 +723,7 @@ public class Subfay
             keys = _detail.Select(e => e.Key).ToList();
         }
         SetKeys(keys);
+        RaiseCustomerChanged(Clone(session.Identity));
     }
 
     private async Task PersistAsync()

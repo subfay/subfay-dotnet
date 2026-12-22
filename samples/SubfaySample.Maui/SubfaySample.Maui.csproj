@@ -13,15 +13,42 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <ApplicationTitle>Subfay Sample</ApplicationTitle>
-    <!-- Use the bundle id / package name of the app you set up in the Subfay dashboard and the stores. -->
-    <ApplicationId>com.example.subfay</ApplicationId>
+    <ApplicationTitle>Subfay Demo</ApplicationTitle>
+    <!--
+      Subfay's own demo app: the same id is the iOS bundle id and the Android package name, and it is
+      what the Subfay dashboard, App Store Connect and Play Console are set up with. In your app use your own.
+    -->
+    <ApplicationId>com.subfay.demo.maui</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <!-- The stores need a higher number for every upload: pass -p:ApplicationVersion=N. -->
     <ApplicationVersion>1</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">23.0</SupportedOSPlatformVersion>
   </PropertyGroup>
+
+  <!-- Android release: a signed .aab for Play internal testing. The keystore is passed on the command line, never committed. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(Configuration)' == 'Release'">
+    <AndroidPackageFormat>aab</AndroidPackageFormat>
+    <AndroidKeyStore Condition="'$(AndroidSigningKeyStore)' != ''">true</AndroidKeyStore>
+  </PropertyGroup>
+
+  <!-- iOS release: an .ipa for TestFlight, signed with the distribution certificate and App Store provisioning profile. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <ArchiveOnBuild>true</ArchiveOnBuild>
+    <BuildIpa>true</BuildIpa>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SubfayDemoApiKey)' != ''">
+    <!-- Publishable key only (pk_…): it ships inside the app. -->
+    <AssemblyMetadata Include="SubfayDemoApiKey" Value="$(SubfayDemoApiKey)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- App icon: both stores reject an upload without one. -->
+    <MauiIcon Include="Resources/AppIcon/appicon.svg" ForegroundFile="Resources/AppIcon/appiconfg.svg" Color="#4F46E5" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
@@ -29,7 +56,8 @@
 
   <ItemGroup>
     <!-- The sample builds against the SDK in this repo. In your app use the NuGet packages: Subfay and Subfay.Maui. -->
-    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" />
+    <!-- SubfayPlatforms=true builds the library's Android and iOS parts too, which hold the store code. -->
+    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" AdditionalProperties="SubfayPlatforms=true" />
     <ProjectReference Include="../SubfaySample.Flows/SubfaySample.Flows.csproj" />
   </ItemGroup>
 
