@@ -45,6 +45,10 @@
     <AssemblyMetadata Include="SubfayDemoApiKey" Value="$(SubfayDemoApiKey)" />
   </ItemGroup>
 
+  <Target Name="SubfayDemoNeedsPlatforms" BeforeTargets="Build" Condition="'$(SubfayPlatforms)' != 'true'">
+    <Error Text="Build the demo with -p:SubfayPlatforms=true so Subfay.Maui includes its StoreKit / Play Billing code." />
+  </Target>
+
   <ItemGroup>
     <!-- App icon: both stores reject an upload without one. -->
     <MauiIcon Include="Resources/AppIcon/appicon.svg" ForegroundFile="Resources/AppIcon/appiconfg.svg" Color="#4F46E5" />
@@ -56,8 +60,12 @@
 
   <ItemGroup>
     <!-- The sample builds against the SDK in this repo. In your app use the NuGet packages: Subfay and Subfay.Maui. -->
-    <!-- SubfayPlatforms=true builds the library's Android and iOS parts too, which hold the store code. -->
-    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" AdditionalProperties="SubfayPlatforms=true" />
+    <!--
+      The store code is in the library's Android and iOS builds, which it only adds with
+      -p:SubfayPlatforms=true. Pass it on the command line (restore needs it too); the
+      NuGet package has them already.
+    -->
+    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" />
     <ProjectReference Include="../SubfaySample.Flows/SubfaySample.Flows.csproj" />
   </ItemGroup>
 

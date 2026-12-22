@@ -59,7 +59,7 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >
           dotnet publish samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Release -f net10.0-android
-          -p:SamplePlatform=net10.0-android
+          -p:SamplePlatform=net10.0-android -p:SubfayPlatforms=true
           -p:ApplicationVersion=${{ inputs.build_number }}
           -p:SubfayDemoApiKey="$SUBFAY_DEMO_API_KEY"
           -p:AndroidSigningKeyStore="$RUNNER_TEMP/upload.jks"
@@ -118,7 +118,7 @@ jobs:
         run: |
           PROFILE_NAME=$(security cms -D -i "$HOME/Library/MobileDevice/Provisioning Profiles/subfay-demo.mobileprovision" | plutil -extract Name raw -)
           dotnet publish samples/SubfaySample.Maui/SubfaySample.Maui.csproj -c Release -f net10.0-ios \
-            -p:SamplePlatform=net10.0-ios \
+            -p:SamplePlatform=net10.0-ios -p:SubfayPlatforms=true \
             -p:ApplicationVersion=${{ inputs.build_number }} \
             -p:SubfayDemoApiKey="$SUBFAY_DEMO_API_KEY" \
             -p:CodesignKey="$CODESIGN_KEY" \

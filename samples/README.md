@@ -47,15 +47,16 @@ refunds and cancellations reach it only through these notifications.
 ## 3. Run the sample
 
 Needs the .NET 10 SDK with the MAUI workload (`dotnet workload install maui`), plus Xcode
-for iOS or the Android SDK for Android.
+for iOS or the Android SDK for Android. `-p:SubfayPlatforms=true` makes the SDK build its
+StoreKit 2 / Play Billing code, which the demo uses.
 
 1. Put your key in `SubfaySample.Maui/SampleSettings.cs` (or type it on the Configure screen).
 2. To run it against your own Subfay app, set `ApplicationId` in `SubfaySample.Maui.csproj` to your bundle id / package name (it is `com.subfay.demo.maui`, Subfay's demo app).
 3. Run:
 
 ```bash
-dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-android
-dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-ios   # on a Mac with Xcode
+dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-android -p:SubfayPlatforms=true
+dotnet build samples/SubfaySample.Maui -t:Run -f net10.0-ios -p:SubfayPlatforms=true   # on a Mac with Xcode
 ```
 
 The sample builds against the SDK source in this repo. In your own app add the NuGet
