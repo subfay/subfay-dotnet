@@ -61,10 +61,12 @@
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
     <!--
-      MAUI 10 pulls AndroidX LiveData 2.9.x, Play Billing 9 needs LiveData.Core 2.11:
-      without this restore fails with NU1107.
+      Play Billing 9 brings newer AndroidX than MAUI 10 does. Without these two,
+      restore fails (NU1107 on LiveData.Core) and the dex step finds FragmentKt twice
+      (Fragment 1.9 has the Kotlin helpers that Fragment.Ktx 1.8 also carries).
     -->
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
+    <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.1" />
   </ItemGroup>
 
   <ItemGroup>
