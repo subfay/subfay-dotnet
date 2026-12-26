@@ -307,26 +307,23 @@ public class PurchaseTests
     }
 
     [Fact]
-    public async Task Google_purchase_is_sent_as_package_product_token()
+    public async Task Google_purchase_is_sent_as_its_purchase_token()
     {
         var server = WithValidate();
         var sdk = await Harness.Configured(server);
         await sdk.IdentifyAsync("u1");
 
-        await sdk.ValidateGooglePurchaseAsync("com.example.app", "premium_monthly", "tok.en-123");
+        await sdk.ValidateGooglePurchaseAsync("tok.en-123");
 
         var req = Assert.Single(server.To("POST", "/iap/validate"));
         Assert.Equal("android", req.Json.GetProperty("platform").GetString());
-        Assert.Equal("com.example.app|premium_monthly|tok.en-123", req.Json.GetProperty("transactionId").GetString());
+        Assert.Equal("tok.en-123", req.Json.GetProperty("transactionId").GetString());
     }
 
-    [Theory]
-    [InlineData("", "p", "t")]
-    [InlineData("a|b", "p", "t")]
-    [InlineData("a", "p", " ")]
-    public void Google_receipt_rejects_bad_parts(string pkg, string product, string token)
+    [Fact]
+    public void Google_receipt_rejects_a_blank_token()
     {
-        Assert.ThrowsAny<Exception>(() => PurchaseReceipt.Google(pkg, product, token));
+        Assert.Throws<ArgumentException>(() => PurchaseReceipt.Google(" "));
     }
 
     [Fact]

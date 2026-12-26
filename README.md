@@ -122,7 +122,7 @@ yourself, before you finish or acknowledge:
 
 ```csharp
 await sdk.ValidateApplePurchaseAsync(transaction.Id);
-await sdk.ValidateGooglePurchaseAsync(AppInfo.PackageName, purchase.ProductId, purchase.PurchaseToken);
+await sdk.ValidateGooglePurchaseAsync(purchase.PurchaseToken);
 await sdk.RestorePurchasesAsync(receipts);
 ```
 
