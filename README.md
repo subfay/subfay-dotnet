@@ -105,6 +105,29 @@ your own UI: `SubfayStore.Instance.GetProductAsync(plan)` returns the localized
 Consumable products (plan product type `Consumable`) are consumed on Google Play
 after Subfay accepts them, so they can be bought again.
 
+### Upgrades and downgrades
+
+On Google Play, buying a second subscription does not end the first one: both run
+and both are charged. `PurchaseAsync` therefore replaces the user's only other
+subscription by default, so moving from basic to pro (or back) is one plan change.
+Play ends the old subscription and Subfay's server moves the entitlement to the new
+tier. The App Store does this within a subscription group by itself, so nothing
+changes there.
+
+```csharp
+// Default: replace the only other subscription, unused time credited as time.
+await SubfayStore.Instance.PurchaseAsync(proPlan);
+
+// Charge the price difference now instead.
+await SubfayStore.Instance.PurchaseAsync(proPlan, PlanChange.Automatic(ReplacementMode.ChargeProratedPrice));
+
+// Name the subscription being changed (needed when the user holds several).
+await SubfayStore.Instance.PurchaseAsync("basic_monthly", PlanChange.Replace("pro_monthly", ReplacementMode.Deferred));
+
+// Apps that sell independent subscriptions side by side.
+await SubfayStore.Instance.PurchaseAsync("sports", PlanChange.None);
+```
+
 ### Restore
 
 ```csharp
