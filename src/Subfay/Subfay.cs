@@ -374,10 +374,10 @@ public class Subfay
     public Task<ValidatePurchaseResult> ValidateApplePurchaseAsync(string transactionId, CancellationToken cancellationToken = default) =>
         ValidatePurchaseAsync(PurchaseReceipt.Apple(transactionId), null, cancellationToken);
 
-    /// <summary>Validates a Google Play purchase. All three values come from the Play Billing purchase.</summary>
+    /// <summary>Validates a Google Play purchase by its Play Billing purchase token.</summary>
     public Task<ValidatePurchaseResult> ValidateGooglePurchaseAsync(
-        string packageName, string productId, string purchaseToken, CancellationToken cancellationToken = default) =>
-        ValidatePurchaseAsync(PurchaseReceipt.Google(packageName, productId, purchaseToken), null, cancellationToken);
+        string purchaseToken, CancellationToken cancellationToken = default) =>
+        ValidatePurchaseAsync(PurchaseReceipt.Google(purchaseToken), null, cancellationToken);
 
     /// <summary>
     /// Restores purchases: validates every purchase the store returns for this

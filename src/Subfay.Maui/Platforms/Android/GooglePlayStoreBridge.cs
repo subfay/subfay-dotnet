@@ -312,7 +312,7 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
         {
             Id = purchase.PurchaseToken,
             ProductId = productId,
-            Receipt = PurchaseReceipt.Google(purchase.PackageName, productId, purchase.PurchaseToken),
+            Receipt = PurchaseReceipt.Google(purchase.PurchaseToken, productId),
             // Consumed purchases are not returned by Play at all, so anything here that is
             // not acknowledged still needs Subfay's verdict and then a finish.
             NeedsFinish = !purchase.IsAcknowledged,

@@ -89,8 +89,7 @@ public sealed class PurchaseReceipt
     public PurchasePlatform Platform { get; }
 
     /// <summary>
-    /// iOS: the StoreKit transaction id. Android: "packageName|productId|purchaseToken",
-    /// which is what the backend parses.
+    /// iOS: the StoreKit transaction id. Android: the Play Billing purchase token.
     /// </summary>
     public string? TransactionId { get; }
 
@@ -128,27 +127,14 @@ public sealed class PurchaseReceipt
     }
 
     /// <summary>
-    /// A Google Play purchase. The backend needs all three parts to ask Google about
-    /// it; the purchase token alone is rejected.
+    /// A Google Play purchase. Pass the purchase token; the backend asks Google
+    /// which product it bought.
     /// </summary>
-    public static PurchaseReceipt Google(string packageName, string productId, string purchaseToken)
+    public static PurchaseReceipt Google(string purchaseToken, string? productId = null)
     {
-        Require(packageName, nameof(packageName));
-        Require(productId, nameof(productId));
-        Require(purchaseToken, nameof(purchaseToken));
-        return new PurchaseReceipt(
-            PurchasePlatform.Android,
-            $"{packageName.Trim()}|{productId.Trim()}|{purchaseToken.Trim()}",
-            null,
-            productId.Trim());
-
-        static void Require(string value, string name)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                throw new ArgumentException($"{name} is required.", name);
-            if (value.Contains('|'))
-                throw new ArgumentException($"{name} may not contain '|'.", name);
-        }
+        if (string.IsNullOrWhiteSpace(purchaseToken))
+            throw new ArgumentException("A purchase token is required.", nameof(purchaseToken));
+        return new PurchaseReceipt(PurchasePlatform.Android, purchaseToken.Trim(), null, productId);
     }
 
     internal string PlatformName => Platform == PurchasePlatform.Ios ? "ios" : "android";
