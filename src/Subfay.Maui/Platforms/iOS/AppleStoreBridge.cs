@@ -38,7 +38,10 @@ internal sealed class AppleStoreBridge : IStoreBridge
         return result.GetProperty("products").EnumerateArray().Select(ToStoreProduct).ToList();
     }
 
-    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, CancellationToken ct)
+    // StoreKit moves the user within a subscription group by itself.
+    public bool ReplacesByToken => false;
+
+    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, StoreReplacement? replacing, CancellationToken ct)
     {
         if (!IsSupported)
             return new BridgePurchaseResult { Status = BridgePurchaseStatus.Failed, Error = "In-app purchases need iOS 15 or later." };
