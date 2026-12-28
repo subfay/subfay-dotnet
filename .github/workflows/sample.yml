@@ -57,7 +57,9 @@ jobs:
       - name: Use the .NET 10 SDK
         run: dotnet new globaljson --force --sdk-version "$(dotnet --list-sdks | grep '^10\.' | tail -1 | cut -d' ' -f1)" --roll-forward latestPatch && cat global.json
       # The library also lists net10.0-android on a Mac, so restore needs the android workload.
-      - run: dotnet workload install maui-ios android
+      # The newest .NET 10 iOS workload needs Xcode 27.3, newer than GitHub's Macs (Xcode 26.x).
+      # Workload set 10.0.400.1 carries the iOS 26.5 SDK, which Xcode 26.5+ builds.
+      - run: dotnet workload install maui-ios android --version 10.0.400.1
       - run: sh native/ios/build.sh
       # Like the SDK's own CI: the .NET iOS tools may ask for a newer Xcode than the runner
       # has, and a simulator app needs no signature.
