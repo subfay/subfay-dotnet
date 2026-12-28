@@ -87,7 +87,16 @@ public sealed class SubfayStore
     /// the paywall). Requires <c>IdentifyAsync</c> first, so the purchase belongs to
     /// a known customer.
     /// </summary>
-    public async Task<PurchaseOutcome> PurchaseAsync(OfferingPlan plan, CancellationToken cancellationToken = default)
+    /// <remarks>
+    /// On Google Play the user's only other subscription is replaced (an upgrade or
+    /// downgrade), so Play does not charge for both. Use the overload that takes a
+    /// <see cref="PlanChange"/> to choose otherwise.
+    /// </remarks>
+    public Task<PurchaseOutcome> PurchaseAsync(OfferingPlan plan, CancellationToken cancellationToken = default) =>
+        PurchaseAsync(plan, PlanChange.Automatic(), cancellationToken);
+
+    /// <summary>Buys a plan; <paramref name="planChange"/> says what happens to a subscription the user already holds.</summary>
+    public async Task<PurchaseOutcome> PurchaseAsync(OfferingPlan plan, PlanChange planChange, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var product = await GetProductAsync(plan, cancellationToken).ConfigureAwait(false);
@@ -101,27 +110,36 @@ public sealed class SubfayStore
         {
             if (p.StoreProductId == product.Id) _consumable[p.StoreProductId] = IsConsumableType(p.Type);
         }
-        return await PurchaseAsync(product, cancellationToken).ConfigureAwait(false);
+        return await PurchaseAsync(product, planChange, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Buys a store product by id.</summary>
-    public async Task<PurchaseOutcome> PurchaseAsync(string productId, CancellationToken cancellationToken = default)
+    public Task<PurchaseOutcome> PurchaseAsync(string productId, CancellationToken cancellationToken = default) =>
+        PurchaseAsync(productId, PlanChange.Automatic(), cancellationToken);
+
+    /// <summary>Buys a store product by id; <paramref name="planChange"/> says what happens to a subscription the user already holds.</summary>
+    public async Task<PurchaseOutcome> PurchaseAsync(string productId, PlanChange planChange, CancellationToken cancellationToken = default)
     {
         var product = (await GetProductsAsync(new[] { productId }, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         return product == null
             ? Failed(productId, $"The store does not know product '{productId}'.")
-            : await PurchaseAsync(product, cancellationToken).ConfigureAwait(false);
+            : await PurchaseAsync(product, planChange, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Buys a product returned by <see cref="GetProductsAsync"/>.</summary>
-    public Task<PurchaseOutcome> PurchaseAsync(StoreProduct product, CancellationToken cancellationToken = default)
+    public Task<PurchaseOutcome> PurchaseAsync(StoreProduct product, CancellationToken cancellationToken = default) =>
+        PurchaseAsync(product, PlanChange.Automatic(), cancellationToken);
+
+    /// <summary>Buys a product; <paramref name="planChange"/> says what happens to a subscription the user already holds.</summary>
+    public Task<PurchaseOutcome> PurchaseAsync(StoreProduct product, PlanChange planChange, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(product);
+        ArgumentNullException.ThrowIfNull(planChange);
         // A second tap while the sheet is open returns the same purchase instead of opening another.
         lock (_inFlight)
         {
             if (_inFlight.TryGetValue(product.Id, out var running) && !running.IsCompleted) return running;
-            var task = RunPurchaseAsync(product, cancellationToken);
+            var task = RunPurchaseAsync(product, planChange, cancellationToken);
             if (task.IsCompleted) return task;
             _inFlight[product.Id] = task;
             task.ContinueWith(_ =>
@@ -157,7 +175,7 @@ public sealed class SubfayStore
 
     // ---------------------------------------------------------------------
 
-    private async Task<PurchaseOutcome> RunPurchaseAsync(StoreProduct product, CancellationToken ct)
+    private async Task<PurchaseOutcome> RunPurchaseAsync(StoreProduct product, PlanChange planChange, CancellationToken ct)
     {
         await Task.Yield();
         var token = _subfay.AccountToken ?? throw new SubfayException(
@@ -165,7 +183,34 @@ public sealed class SubfayStore
                 SubfayExceptionType.NotIdentified);
         if (product.Kind == StoreProductKind.Consumable) _consumable[product.Id] = true;
 
-        var result = await _bridge.PurchaseAsync(product, token, ct).ConfigureAwait(false);
+        StoreReplacement? replacing = null;
+        if (_bridge.ReplacesByToken && product.Kind == StoreProductKind.Subscription && planChange.Kind != PlanChangeKind.None)
+        {
+            var others = (await _bridge.GetTransactionsAsync(syncWithStore: false, ct).ConfigureAwait(false))
+                .Where(t => t.IsSubscription && !t.IsPending && !t.IsRevoked && t.ProductId != product.Id)
+                .GroupBy(t => t.Id).Select(g => g.First())
+                .ToList();
+
+            if (planChange.Kind == PlanChangeKind.Replace)
+            {
+                var old = others.FirstOrDefault(t => t.ProductId == planChange.OldProductId);
+                if (old == null)
+                    return Failed(product.Id, $"There is no active Google Play subscription to '{planChange.OldProductId}' to replace.");
+                replacing = new StoreReplacement(old.Id, planChange.Mode);
+            }
+            else if (others.Count == 1)
+            {
+                replacing = new StoreReplacement(others[0].Id, planChange.Mode);
+            }
+            else if (others.Count > 1)
+            {
+                return Failed(product.Id,
+                    $"The user holds several subscriptions ({string.Join(", ", others.Select(t => t.ProductId))}). " +
+                    $"Pass PlanChange.Replace(oldProductId) to say which one '{product.Id}' replaces, or PlanChange.None to buy it alongside them.");
+            }
+        }
+
+        var result = await _bridge.PurchaseAsync(product, token, replacing, ct).ConfigureAwait(false);
         return result.Status switch
         {
             BridgePurchaseStatus.Cancelled => new PurchaseOutcome { Status = PurchaseStatus.Cancelled, ProductId = product.Id },

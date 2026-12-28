@@ -16,6 +16,9 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
 
     public bool IsSupported => true;
 
+    // Play runs a second subscription next to the first unless the purchase names the one it replaces.
+    public bool ReplacesByToken => true;
+
     // ---------------------------------------------------------------- connection
 
     private async Task<BillingClient> ClientAsync()
@@ -114,7 +117,7 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
 
     // ---------------------------------------------------------------- purchase
 
-    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, CancellationToken ct)
+    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, StoreReplacement? replacing, CancellationToken ct)
     {
         if (product.Native is not GoogleProduct native)
             return new BridgePurchaseResult { Status = BridgePurchaseStatus.Failed, Error = "Product was not loaded from Google Play." };
@@ -128,10 +131,21 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
             .SetProductDetails(native.Details);
         if (!string.IsNullOrEmpty(native.OfferToken)) detailsParams.SetOfferToken(native.OfferToken);
 
-        var flowParams = BillingFlowParams.NewBuilder()
+        var flowBuilder = BillingFlowParams.NewBuilder()
             .SetProductDetailsParamsList(new List<BillingFlowParams.ProductDetailsParams> { detailsParams.Build() })
-            .SetObfuscatedAccountId(accountToken.ToString("D"))
-            .Build();
+            .SetObfuscatedAccountId(accountToken.ToString("D"));
+        if (replacing != null && native.Details.ProductType == BillingProductType.Subs)
+        {
+            // Without this Play starts a second subscription next to the old one and
+            // charges both. With it Play ends the old one and links the new purchase to
+            // it (linkedPurchaseToken), which is how Subfay's server keeps the same
+            // customer and moves the entitlement.
+            flowBuilder.SetSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.NewBuilder()
+                .SetOldPurchaseToken(replacing.OldTransactionId)
+                .SetSubscriptionReplacementMode(PlayReplacementMode(replacing.Mode))
+                .Build());
+        }
+        var flowParams = flowBuilder.Build();
 
         var tcs = new TaskCompletionSource<BridgePurchaseResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_flowGate)
@@ -176,7 +190,7 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
             flowProduct = _flowProductId;
         }
 
-        var transactions = (purchases ?? Array.Empty<Purchase>()).Select(ToTransaction).ToList();
+        var transactions = (purchases ?? Array.Empty<Purchase>()).Select(p => ToTransaction(p)).ToList();
 
         if (result.ResponseCode == BillingResponseCode.ItemAlreadyOwned && flow != null && flowProduct != null && ClearFlow(flow))
         {
@@ -262,7 +276,8 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
             var result = await client.QueryPurchasesAsync(QueryPurchasesParams.NewBuilder().SetProductType(type).Build()).ConfigureAwait(false);
             if (result.Result.ResponseCode != BillingResponseCode.Ok)
                 throw new InvalidOperationException($"Could not read purchases from Google Play: {Describe(result.Result)}");
-            all.AddRange(result.Purchases.Select(ToTransaction));
+            var isSubscription = type == BillingProductType.Subs;
+            all.AddRange(result.Purchases.Select(p => ToTransaction(p, isSubscription)));
         }
         return all;
     }
@@ -279,7 +294,17 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
 
     // ---------------------------------------------------------------- helpers
 
-    private static StoreTransaction ToTransaction(Purchase purchase)
+    /// <summary>Play's SubscriptionUpdateParams.ReplacementMode values.</summary>
+    private static int PlayReplacementMode(ReplacementMode mode) => mode switch
+    {
+        ReplacementMode.ChargeProratedPrice => 2, // CHARGE_PRORATED_PRICE
+        ReplacementMode.WithoutProration => 3,    // WITHOUT_PRORATION
+        ReplacementMode.ChargeFullPrice => 5,     // CHARGE_FULL_PRICE
+        ReplacementMode.Deferred => 6,            // DEFERRED
+        _ => 1                                    // WITH_TIME_PRORATION
+    };
+
+    private static StoreTransaction ToTransaction(Purchase purchase, bool isSubscription = false)
     {
         var productId = purchase.Products.FirstOrDefault() ?? string.Empty;
         var isPending = purchase.PurchaseState != PurchaseState.Purchased;
@@ -292,6 +317,7 @@ internal sealed class GooglePlayStoreBridge : Java.Lang.Object, IStoreBridge, IP
             // not acknowledged still needs Subfay's verdict and then a finish.
             NeedsFinish = !purchase.IsAcknowledged,
             IsPending = isPending,
+            IsSubscription = isSubscription,
             Native = purchase
         };
     }
