@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    CI only (not in Subfay.sln): a bare MAUI Android app that references Subfay.Maui, built
+    the way a customer's app is (UseMaui, the workload's MAUI version). The library builds on
+    its own even when an app using it cannot: package clashes with MAUI (NU1107), duplicate
+    classes in the dex step and the minimum Android version only show up here.
+    Build: dotnet build tests/AndroidLinkCheck -c Release -p:SubfayPlatforms=true
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <ApplicationId>com.subfay.linkcheck</ApplicationId>
+    <ApplicationTitle>LinkCheck</ApplicationTitle>
+    <RootNamespace>AndroidLinkCheck</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Subfay.Maui/Subfay.Maui.csproj" />
+  </ItemGroup>
+</Project>

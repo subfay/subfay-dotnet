@@ -8,7 +8,7 @@ as the React Native SDK.
 | Package | What it is |
 | --- | --- |
 | `Subfay` | The SDK. Plain .NET 8, no UI, no store code. |
-| `Subfay.Maui` | For MAUI (.NET 10+, iOS 15+, Android 6+): App Store and Google Play purchases, `SubfayPaywallView`, SecureStorage session, UI-thread events. |
+| `Subfay.Maui` | For MAUI (.NET 10+, iOS 15+, Android 7.0+ / API 24): App Store and Google Play purchases, `SubfayPaywallView`, SecureStorage session, UI-thread events. |
 
 ```bash
 dotnet add package Subfay.Maui   # pulls in Subfay
