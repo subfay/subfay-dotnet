@@ -8,6 +8,8 @@ namespace Subfay.Tests;
 internal sealed class FakeStore : IStoreBridge
 {
     public bool IsSupported => true;
+    public bool ReplacesByToken { get; set; }
+    public List<StoreReplacement?> Replacements { get; } = new();
     public List<StoreProduct> Products { get; } = new();
     public Func<StoreProduct, Guid, BridgePurchaseResult> OnPurchase { get; set; } = (p, _) => Paid(p.Id, "tx-1");
     public List<StoreTransaction> Owned { get; } = new();
@@ -23,22 +25,24 @@ internal sealed class FakeStore : IStoreBridge
         Transaction = Tx(productId, txId, pending)
     };
 
-    public static StoreTransaction Tx(string productId, string txId, bool pending = false, bool needsFinish = true) => new()
+    public static StoreTransaction Tx(string productId, string txId, bool pending = false, bool needsFinish = true, bool subscription = false) => new()
     {
         Id = txId,
         ProductId = productId,
         Receipt = PurchaseReceipt.Apple(txId, productId),
         NeedsFinish = needsFinish,
-        IsPending = pending
+        IsPending = pending,
+        IsSubscription = subscription
     };
 
     public Task<IReadOnlyList<StoreProduct>> GetProductsAsync(IReadOnlyCollection<string> productIds, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<StoreProduct>>(Products.Where(p => productIds.Contains(p.Id)).ToList());
 
-    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, CancellationToken ct)
+    public async Task<BridgePurchaseResult> PurchaseAsync(StoreProduct product, Guid accountToken, StoreReplacement? replacing, CancellationToken ct)
     {
         Interlocked.Increment(ref PurchaseCalls);
         AccountTokens.Add(accountToken);
+        Replacements.Add(replacing);
         if (HoldPurchase != null) await HoldPurchase.Task;
         return OnPurchase(product, accountToken);
     }
@@ -309,6 +313,73 @@ public class StoreTests
         Assert.Equal(new[] { "tx-old", "tx-open", "tx-bad" }, server.To("POST", "/iap/validate").Select(r => r.Json.GetProperty("transactionId").GetString()));
         Assert.Equal(2, result.ValidCount);
         Assert.Equal("tx-open", Assert.Single(bridge.Finished).Id);
+    }
+
+    // ---- Plan changes: Play runs two subscriptions side by side unless the
+    // purchase names the one it replaces.
+
+    private static FakeStore PlayStore(params string[] ids)
+    {
+        var store = Store(ids);
+        store.ReplacesByToken = true;
+        return store;
+    }
+
+    [Fact]
+    public async Task Upgrade_on_Google_Play_replaces_the_only_other_subscription()
+    {
+        var sdk = await Harness.Configured(Server());
+        await sdk.IdentifyAsync("user-42");
+        var bridge = PlayStore();
+        bridge.Owned.Add(FakeStore.Tx("basic.monthly", "token-basic", needsFinish: false, subscription: true));
+        var store = new SubfayStore(bridge, sdk);
+
+        var outcome = await store.PurchaseAsync(Plan());
+
+        Assert.Equal(PurchaseStatus.Purchased, outcome.Status);
+        Assert.Equal(new StoreReplacement("token-basic", ReplacementMode.WithTimeProration), Assert.Single(bridge.Replacements));
+    }
+
+    [Fact]
+    public async Task First_subscription_one_time_products_and_the_App_Store_replace_nothing()
+    {
+        var sdk = await Harness.Configured(Server());
+        await sdk.IdentifyAsync("user-42");
+
+        // Nothing else held, or only a one-time product.
+        var play = PlayStore();
+        play.Owned.Add(FakeStore.Tx("lifetime", "token-life", needsFinish: false));
+        await new SubfayStore(play, sdk).PurchaseAsync(Plan());
+
+        // StoreKit moves the user within the subscription group itself.
+        var apple = Store();
+        apple.Owned.Add(FakeStore.Tx("basic.monthly", "tx-basic", needsFinish: false, subscription: true));
+        await new SubfayStore(apple, sdk).PurchaseAsync(Plan());
+
+        Assert.Null(Assert.Single(play.Replacements));
+        Assert.Null(Assert.Single(apple.Replacements));
+    }
+
+    [Fact]
+    public async Task Several_subscriptions_need_an_explicit_choice()
+    {
+        var sdk = await Harness.Configured(Server());
+        await sdk.IdentifyAsync("user-42");
+        var bridge = PlayStore("sports");
+        bridge.Owned.Add(FakeStore.Tx("news", "token-news", needsFinish: false, subscription: true));
+        bridge.Owned.Add(FakeStore.Tx("basic", "token-basic", needsFinish: false, subscription: true));
+        var store = new SubfayStore(bridge, sdk);
+
+        var guessed = await store.PurchaseAsync("sports");
+        Assert.Equal(PurchaseStatus.Failed, guessed.Status);
+        Assert.Equal(0, bridge.PurchaseCalls);
+
+        await store.PurchaseAsync("sports", PlanChange.Replace("basic", ReplacementMode.Deferred));
+        await store.PurchaseAsync("sports", PlanChange.None);
+        Assert.Equal(new StoreReplacement?[] { new StoreReplacement("token-basic", ReplacementMode.Deferred), null }, bridge.Replacements);
+
+        var missing = await store.PurchaseAsync("sports", PlanChange.Replace("gone"));
+        Assert.Equal(PurchaseStatus.Failed, missing.Status);
     }
 
     private static async Task WaitFor(Func<bool> condition)
